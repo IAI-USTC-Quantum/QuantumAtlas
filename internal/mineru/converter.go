@@ -197,7 +197,8 @@ type ConvertProgress struct {
 	StartedAt    time.Time
 	CompletedAt  time.Time
 	MinerUTaskID string // MinerU's batch id from the upload channel
-	Stage        string // "submitting" / "running" / "downloading_zip"
+	Stage        string // current stage, or "failed" for a terminal failure
+	FailedStage  string `json:",omitempty"` // stage reached before the failure
 	PolledCount  int
 }
 
@@ -776,6 +777,10 @@ func (c *Converter) runJob(jobKey, logKey, logVal string, once func(context.Cont
 	c.transition(jobKey, func(j *Job) {
 		j.State = JobStateFailed
 		j.Phase = failPhase
+		if j.Convert != nil {
+			j.Convert.FailedStage = j.Convert.Stage
+			j.Convert.Stage = "failed"
+		}
 		j.FinishedAt = c.now()
 		j.Err = err
 		j.ErrKind = kind

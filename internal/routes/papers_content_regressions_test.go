@@ -139,3 +139,31 @@ func TestAdminDerivedBatchDigestIsArchiveNotLastSource(t *testing.T) {
 		t.Fatal("batch falsely identified as last PDF source")
 	}
 }
+
+func TestExplicitArxivVersionStatusNeverUsesNewerSource(t *testing.T) {
+	catalog, store, _ := newReadingFixture(t)
+	const missing = "2501.09999v1"
+	cfg := &config.Config{PaperAccessEnabled: true}
+	entry := frozenPaperStatus(t.Context(), catalog, store, nil, missing)
+	if entry.Code != versionNotHostedCode || entry.PdfReady || entry.MdReady {
+		t.Fatalf("batch status did not report missing version: %+v", entry)
+	}
+	statusHandlers := map[string]func(*core.RequestEvent) error{
+		"/pdf/status": func(re *core.RequestEvent) error {
+			return contentPDFStatusHandler(re, cfg, store, catalog, nil, missing)
+		},
+		"/read/status": func(re *core.RequestEvent) error {
+			return contentReadStatusHandler(re, cfg, store, catalog, nil, missing)
+		},
+	}
+	for action, handler := range statusHandlers {
+		rec, body := readRouteRequest(t, "/api/papers/"+missing+action, handler)
+		if rec.Code != 200 || body["code"] != versionNotHostedCode || body["pdf_ready"] != false {
+			t.Errorf("%s did not report missing version: %d %+v", action, rec.Code, body)
+		}
+	}
+	available := frozenPaperStatus(t.Context(), catalog, store, nil, "2501.09999v2")
+	if available.Code != "" || !available.PdfReady || !available.MdReady {
+		t.Fatalf("available version regressed: %+v", available)
+	}
+}

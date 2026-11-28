@@ -139,7 +139,7 @@ func RegisterPapers(
 		// Bibliographic detail stays metadata-only; preserve upstream merged-ID
 		// resolution without resurrecting the legacy ungated content branches.
 		if strings.HasPrefix(raw, "qa_") && !strings.Contains(raw, "/") {
-			return paperDetailHandler(re, canonicalReadCatalog{catalog}, raw, ingester, converter)
+			return paperDetailHandler(re, canonicalReadCatalog{catalog}, raw, 0, ingester, converter)
 		}
 		if handled, err := dispatchDetailByIdentifier(re, catalog, raw, ingester, converter); handled {
 			return err
@@ -341,7 +341,7 @@ func dispatchDetailByIdentifier(
 			"detail": "not hosted; resolve metadata via GET /api/papers/lookup?ids=" + scheme + ":" + id,
 		})
 	}
-	return true, paperDetailHandler(re, canonicalReadCatalog{catalog}, paperID, ingester, converter)
+	return true, paperDetailHandler(re, canonicalReadCatalog{catalog}, paperID, registry.ArxivVersionOf(ident), ingester, converter)
 }
 
 // paperAssetTarget is the canonical serving identity a qa_ paper_id

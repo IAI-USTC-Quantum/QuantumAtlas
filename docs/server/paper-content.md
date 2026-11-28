@@ -144,6 +144,20 @@ bundle_sha256 是完整 manifest 的摘要（逻辑包指纹），不是原 ZIP 
 failed/cooldown/unavailable 报错，stdout 不混入进度文字。同源校验防止把 PAT 发到
 Operation-Location 指向的外站。
 
+## 固定版本与失败诊断
+
+以显式 arXiv `vN` 请求元数据时，`arxiv_version_selection` 列出请求版本、登记状态及
+已知登记版本。资产的 `pdf_identity_state` 区分 `unregistered`、`unverified` 和
+`registered`。其中 `registered` 表示目录有路径、SHA-256 与正字节数；实际原件校验以
+固定 source 的读取结果为准。空摘要、零字节数或论文级 `has_md` 均不能作为固定版本已就绪的凭据。
+
+指定版本未托管时，状态响应携带 `code: version_not_hosted`。显式版本获取请求可以按该版本启动
+抓取，状态查询本身不会提交作业。存储故障仍报告不可用。
+
+解析失败返回作业的 source、revision 和 `phase`。`error_fetching` 是取件失败，
+`error_converting` 是转换链路失败。转换子状态 `convert.Stage` 为 `failed` 时，
+`convert.FailedStage` 保留失败前最后阶段，供使用 `MinerUTaskID` 排查上游任务。
+
 ## 原始产物与清单
 
 ```text

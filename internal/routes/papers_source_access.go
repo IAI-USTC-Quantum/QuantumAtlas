@@ -36,6 +36,7 @@ var _ contentCatalog = (*registry.Store)(nil)
 // source failures can never authorize a mutable legacy read or a new download.
 type contentAccessError struct {
 	Status     int
+	Code       string
 	Detail     string
 	Cause      error
 	AllowFetch bool
@@ -50,7 +51,11 @@ func contentAccessErrorResponse(re *core.RequestEvent, err error) error {
 		if access.Status == http.StatusServiceUnavailable {
 			re.Response.Header().Set("Retry-After", "5")
 		}
-		return re.JSON(access.Status, map[string]any{"detail": access.Detail})
+		body := map[string]any{"detail": access.Detail}
+		if access.Code != "" {
+			body["code"] = access.Code
+		}
+		return re.JSON(access.Status, body)
 	}
 	if errors.Is(err, paperbundle.ErrIntegrity) || errors.Is(err, paperbundle.ErrInvalid) {
 		return re.JSON(http.StatusInternalServerError, map[string]string{"detail": "immutable content integrity check failed"})
@@ -328,7 +333,11 @@ func sourceForAccess(ctx context.Context, store objstore.Store, catalog contentC
 		}
 	}
 	if !exists {
-		return rp, zero, contentMissing("selected PDF not present", true)
+		missing := &contentAccessError{Status: http.StatusNotFound, Detail: "selected PDF not present", Cause: objstore.ErrNotFound, AllowFetch: true}
+		if wantVersion > 0 {
+			missing.Code = versionNotHostedCode
+		}
+		return rp, zero, missing
 	}
 	src, err := catalog.RegisterFrozenPaperSource(ctx, store, rp.canonical, origin, legacyKey)
 	if err != nil {

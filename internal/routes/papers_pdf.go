@@ -114,11 +114,18 @@ func contentPDFStatusHandler(re *core.RequestEvent, cfg *config.Config, store ob
 		if job.State == mineru.JobStateDone {
 			body["state"] = "none"
 			body["phase"] = ""
+			if access.Code != "" {
+				body["code"] = access.Code
+			}
 		}
 		body["pdf_ready"] = false
 		return re.JSON(http.StatusOK, body)
 	}
-	return re.JSON(http.StatusOK, map[string]any{"paper_id": rp.canonical, "state": "none", "pdf_ready": false, "md_ready": false, "detail": "no selected PDF; GET /pdf may initiate a fetch-only job"})
+	body := map[string]any{"paper_id": rp.canonical, "state": "none", "pdf_ready": false, "md_ready": false, "detail": "no selected PDF; GET /pdf may initiate a fetch-only job"}
+	if access.Code != "" {
+		body["code"] = access.Code
+	}
+	return re.JSON(http.StatusOK, body)
 }
 
 // Shared acquisition seams for /pdf and lazy /read. The caller MUST have

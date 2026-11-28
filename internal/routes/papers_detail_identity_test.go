@@ -143,6 +143,41 @@ func dispatchDetail(t *testing.T, catalog *fakePaperCatalog, raw string) (bool, 
 	return handled, rec, body
 }
 
+func TestDispatchDetailByIdentifier_ExplicitArxivVersionSelection(t *testing.T) {
+	catalog := newFakePaperCatalog()
+	const id = "qa_version_fixture"
+	catalog.identity["arxiv:2608.05321"] = id
+	catalog.papers[id] = &registry.PaperDetail{
+		Paper: &registry.Paper{PaperID: id, ArxivID: "2608.05321"},
+		Assets: []registry.Asset{
+			{Source: "arxiv", ArxivVersion: 3, PDFPath: "2608/2608.05321v3.pdf"},
+			{Source: "arxiv", ArxivVersion: 2, PDFPath: "2608/2608.05321v2.pdf", PDFSha256: strings.Repeat("a", 64), PDFSize: 123},
+		},
+	}
+	for _, tc := range []struct {
+		requested  string
+		registered bool
+	}{
+		{"2608.05321v1", false},
+		{"2608.05321v2", true},
+	} {
+		handled, rec, body := dispatchDetail(t, catalog, tc.requested)
+		version, ok := body["arxiv_version_selection"].(map[string]any)
+		if !handled || rec.Code != http.StatusOK || !ok || version["registered"] != tc.registered {
+			t.Fatalf("%s: version selection response %d %+v", tc.requested, rec.Code, body)
+		}
+		versions, _ := json.Marshal(version["registered_versions"])
+		if string(versions) != "[2,3]" {
+			t.Fatalf("registered versions = %s", versions)
+		}
+		assets := body["assets"].([]any)
+		if assets[0].(map[string]any)["pdf_identity_state"] != "unverified" ||
+			assets[1].(map[string]any)["pdf_identity_state"] != "registered" {
+			t.Fatalf("PDF identity state: %+v", assets)
+		}
+	}
+}
+
 // TestDispatchDetailByIdentifier_Hosted covers every identifier shape a
 // hosted paper can be addressed by: new-style bare / versioned,
 // old-style bare / canonical / versioned, pasted arXiv: prefix, DOIs

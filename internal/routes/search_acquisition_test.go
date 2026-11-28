@@ -36,7 +36,7 @@ func TestPaperDetailPollingDoesNotAcquire(t *testing.T) {
 				re := newTestReqEvent(httptest.NewRequest(http.MethodGet, "/api/papers/"+identifier, nil), recorder)
 				var err error
 				if identifier == paper.PaperID {
-					err = paperDetailHandler(re, catalog, paper.PaperID, nil, converter)
+					err = paperDetailHandler(re, catalog, paper.PaperID, 0, nil, converter)
 				} else {
 					var handled bool
 					handled, err = dispatchDetailByIdentifier(re, catalog, identifier, nil, converter)

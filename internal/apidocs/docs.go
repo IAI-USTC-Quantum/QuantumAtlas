@@ -3962,7 +3962,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns the registry paper (status, identities) plus its\nasset rows. The id is the surrogate paper_id (\"qa_\" +\nULID), an arXiv id (new or old style, with or without a\nvN suffix), or a DOI — identifier forms resolve against\nthe registry; a valid identifier the server does not\nhost answers 404 pointing at GET /api/papers/lookup for\nmetadata resolution.",
+                "description": "Returns the registry paper (status, identities) plus its\nasset rows. The id is the surrogate paper_id (\"qa_\" +\nULID), an arXiv id (new or old style, with or without a\nvN suffix), or a DOI — identifier forms resolve against\nthe registry; a valid identifier the server does not\nhost answers 404 pointing at GET /api/papers/lookup for\nmetadata resolution. Explicit arXiv vN requests include\narxiv_version_selection. Each asset includes pdf_identity_state.",
                 "produces": [
                     "application/json"
                 ],

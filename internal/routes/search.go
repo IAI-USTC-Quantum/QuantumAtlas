@@ -21,6 +21,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/IAI-USTC-Quantum/QuantumAtlas/internal/ingest"
@@ -171,7 +172,7 @@ func rejectEmptySearchEntry(re *core.RequestEvent, entry search.SearchEntry) boo
 // paths, and via dispatchDetailByIdentifier for arXiv-id / DOI paths):
 // the registry paper — status, identities, and its assets. catalog is
 // the paperCatalog seam so tests can drive this without PostgreSQL.
-func paperDetailHandler(re *core.RequestEvent, catalog paperCatalog, paperID string, ingester *ingest.Ingester, converter *mineru.Converter) error {
+func paperDetailHandler(re *core.RequestEvent, catalog paperCatalog, paperID string, requestedVersion int, ingester *ingest.Ingester, converter *mineru.Converter) error {
 	ctx := re.Request.Context()
 	detail, found, err := catalog.GetWithAssets(ctx, paperID)
 	if err != nil {
@@ -201,6 +202,14 @@ func paperDetailHandler(re *core.RequestEvent, catalog paperCatalog, paperID str
 			"image_count":      a.ImageCount,
 			"fetched_at":       a.FetchedAt.UTC().Format(time.RFC3339),
 		}
+		switch {
+		case a.PDFPath == "":
+			entry["pdf_identity_state"] = "unregistered"
+		case !isHexSHA256(a.PDFSha256) || a.PDFSize < 1:
+			entry["pdf_identity_state"] = "unverified"
+		default:
+			entry["pdf_identity_state"] = "registered"
+		}
 		if a.Source == "arxiv" {
 			entry["arxiv_version"] = a.ArxivVersion
 		}
@@ -213,7 +222,7 @@ func paperDetailHandler(re *core.RequestEvent, catalog paperCatalog, paperID str
 		}
 		assets = append(assets, entry)
 	}
-	return re.JSON(http.StatusOK, map[string]any{
+	body := map[string]any{
 		"paper_id":    p.PaperID,
 		"status":      p.Status,
 		"arxiv_id":    p.ArxivID,
@@ -226,5 +235,16 @@ func paperDetailHandler(re *core.RequestEvent, catalog paperCatalog, paperID str
 		"updated_at":  p.UpdatedAt.UTC().Format(time.RFC3339),
 		"assets":      assets,
 		"acquisition": paperAcquisition(ctx, p, detail.Assets, ingester, converter),
-	})
+	}
+	if requestedVersion > 0 {
+		versions, err := registeredArxivVersions(ctx, catalog, detail, requestedVersion)
+		if err != nil {
+			return re.JSON(http.StatusServiceUnavailable, map[string]string{"detail": "arXiv version metadata unavailable; retry shortly"})
+		}
+		body["arxiv_version_selection"] = map[string]any{
+			"requested": requestedVersion, "registered": slices.Contains(versions, requestedVersion),
+			"registered_versions": versions,
+		}
+	}
+	return re.JSON(http.StatusOK, body)
 }

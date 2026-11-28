@@ -390,6 +390,11 @@ func TestSourceFailedMemberNeverPublishesReady(t *testing.T) {
 	if !waitForJobState(c, alias, JobStateFailed, 2*time.Second) {
 		t.Fatal("member failure did not fail job")
 	}
+	failed, found := c.Lookup(alias)
+	if !found || failed.Phase != PhaseErrorConverting || failed.Convert == nil ||
+		failed.Convert.Stage != "failed" || failed.Convert.FailedStage != "persisting_bundle" {
+		t.Fatalf("terminal conversion reported incorrect progress: %+v", failed)
+	}
 	if cat.publishCount != 0 {
 		t.Fatal("failed member published current revision")
 	}
