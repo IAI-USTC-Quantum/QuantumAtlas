@@ -343,3 +343,49 @@ func TestDOIContentFailureRemainsSourcePinned(t *testing.T) {
 		t.Fatalf("fatal source parse %d %+v", rec.Code, body)
 	}
 }
+
+type doiFetchRecorder struct {
+	requested string
+	polled    string
+}
+
+func (c *doiFetchRecorder) EnsurePDF(context.Context, string) *mineru.Job {
+	return nil
+}
+
+func (c *doiFetchRecorder) EnsurePDFByDOI(_ context.Context, doi, _ string) *mineru.Job {
+	c.requested = doi
+	return &mineru.Job{State: mineru.JobStateQueued, PaperID: readTestPaper}
+}
+
+func (c *doiFetchRecorder) Lookup(key string) (*mineru.Job, bool) {
+	c.polled = key
+	return &mineru.Job{State: mineru.JobStateQueued, PaperID: readTestPaper}, true
+}
+
+func TestDOIOnlySurrogatePDFUsesPublishedJobKey(t *testing.T) {
+	c, store, _ := newDOIReadingFixture(t)
+	c.omitSources = true
+	cfg := &config.Config{PaperAccessEnabled: true}
+	fetcher := &doiFetchRecorder{}
+	base := "/api/papers/" + readTestPaper + "/pdf"
+	rec, body := readRouteRequest(t, base, func(re *core.RequestEvent) error {
+		return contentPDFHandler(re, cfg, store, c, fetcher, readTestPaper)
+	})
+	if rec.Code != 202 || fetcher.requested != c.doi || body["state"] != "queued" {
+		t.Fatalf("DOI-only source acquisition: %d %+v, requested DOI %q", rec.Code, body, fetcher.requested)
+	}
+	status, body := readRouteRequest(t, base+"/status", func(re *core.RequestEvent) error {
+		return contentPDFStatusHandler(re, cfg, store, c, fetcher, readTestPaper)
+	})
+	if status.Code != 200 || fetcher.polled != "doi:"+c.doi || body["state"] != "queued" {
+		t.Fatalf("DOI-only source status: %d %+v, polled %q", status.Code, body, fetcher.polled)
+	}
+	fetcher.requested = ""
+	rec, _ = readRouteRequest(t, base+"?version=v1", func(re *core.RequestEvent) error {
+		return contentPDFHandler(re, cfg, store, c, fetcher, readTestPaper)
+	})
+	if rec.Code != 404 || fetcher.requested != "" {
+		t.Fatal("published source substituted for explicit arXiv version")
+	}
+}

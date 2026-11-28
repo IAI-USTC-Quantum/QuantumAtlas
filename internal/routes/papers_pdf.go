@@ -135,13 +135,15 @@ func startContentPDFFetch(ctx context.Context, catalog contentCatalog, converter
 	if !contentPDFConverterPresent(converter) {
 		return nil, contentMissing("PDF acquisition not configured", false)
 	}
-	requestedID = normalizeIDForDispatch(requestedID)
+	key, err := fetchPDFJobKey(ctx, catalog, rp, requestedID, version)
+	if err != nil {
+		return nil, err
+	}
+	if key == "" {
+		return nil, contentMissing("no exact versioned PDF identity available for acquisition", false)
+	}
 	var job *mineru.Job
-	if isDOICandidate(requestedID) && version == "" {
-		doi, ok := paperassets.ValidateDOI(requestedID)
-		if !ok {
-			return nil, &contentAccessError{Status: 400, Detail: "invalid DOI"}
-		}
+	if doi, isDOI := strings.CutPrefix(key, "doi:"); isDOI {
 		fetcher, ok := converter.(interface {
 			EnsurePDFByDOI(context.Context, string, string) *mineru.Job
 		})
@@ -150,11 +152,7 @@ func startContentPDFFetch(ctx context.Context, catalog contentCatalog, converter
 		}
 		job = fetcher.EnsurePDFByDOI(ctx, doi, oaURL)
 	} else {
-		id := fetchPDFIdentity(ctx, catalog, rp, requestedID, version)
-		if id == "" {
-			return nil, contentMissing("no exact versioned PDF identity available for acquisition", false)
-		}
-		job = converter.EnsurePDF(ctx, id)
+		job = converter.EnsurePDF(ctx, key)
 	}
 	if job == nil {
 		return nil, errors.New("PDF fetcher returned no job")
@@ -165,33 +163,51 @@ func lookupContentPDFFetch(ctx context.Context, catalog contentCatalog, converte
 	if !contentPDFConverterPresent(converter) {
 		return nil, false
 	}
-	requestedID = normalizeIDForDispatch(requestedID)
-	if isDOICandidate(requestedID) && version == "" {
-		return converter.Lookup("doi:" + registry.NormalizeDOI(requestedID))
-	}
-	id := fetchPDFIdentity(ctx, catalog, rp, requestedID, version)
-	if id == "" {
+	key, err := fetchPDFJobKey(ctx, catalog, rp, requestedID, version)
+	if err != nil || key == "" {
 		return nil, false
 	}
-	return converter.Lookup(id)
+	return converter.Lookup(key)
 }
 
-func fetchPDFIdentity(ctx context.Context, catalog contentCatalog, rp resolvedPaper, requestedID, version string) string {
+// Use the same version/source resolver for starting and polling acquisition.
+// A DOI-only surrogate can use its registered published identity. It cannot
+// select a different edition by title or supply an implicit arXiv version.
+func fetchPDFJobKey(ctx context.Context, catalog contentCatalog, rp resolvedPaper, requestedID, version string) (string, error) {
+	requestedID = normalizeIDForDispatch(requestedID)
+	if version == "" && isDOICandidate(requestedID) {
+		doi, ok := paperassets.ValidateDOI(requestedID)
+		if !ok {
+			return "", &contentAccessError{Status: http.StatusBadRequest, Detail: "invalid DOI"}
+		}
+		return "doi:" + doi, nil
+	}
 	p, err := paperassets.Parse(requestedID)
 	if err == nil && p.IsValid() {
 		if version != "" {
-			return registry.NormalizeArxivID(p.Canonical) + "v" + strings.TrimPrefix(version, "v")
+			return registry.NormalizeArxivID(p.Canonical) + "v" + strings.TrimPrefix(version, "v"), nil
 		}
 		if p.Version != "" {
-			return p.Canonical
+			return p.Canonical, nil
 		}
 	}
 	if catalog == nil || rp.canonical == "" {
-		return ""
+		return "", nil
 	}
 	d, found, err := catalog.GetWithAssets(ctx, rp.canonical)
-	if err != nil || !found || d == nil || d.Paper == nil || d.Paper.ArxivID == "" {
-		return ""
+	if err != nil {
+		return "", &contentAccessError{Status: http.StatusServiceUnavailable, Detail: "catalog unavailable during PDF acquisition", Cause: err}
+	}
+	if !found || d == nil || d.Paper == nil {
+		return "", nil
+	}
+	if d.Paper.ArxivID == "" {
+		if version == "" && isQASurrogate(requestedID) {
+			if doi, ok := paperassets.ValidateDOI(d.Paper.DOI); ok {
+				return "doi:" + doi, nil
+			}
+		}
+		return "", nil
 	}
 	v := 0
 	if version != "" {
@@ -204,10 +220,11 @@ func fetchPDFIdentity(ctx context.Context, catalog contentCatalog, rp resolvedPa
 		}
 	}
 	if v <= 0 {
-		return ""
+		return "", nil
 	}
-	return fmt.Sprintf("%sv%d", registry.NormalizeArxivID(d.Paper.ArxivID), v)
+	return fmt.Sprintf("%sv%d", registry.NormalizeArxivID(d.Paper.ArxivID), v), nil
 }
+
 func contentPDFLocator(rp resolvedPaper, src registry.PaperSource, version string) string {
 	v := url.Values{"source_id": {src.SourceID}, "format": {"bytes"}}
 	if version == "" {
