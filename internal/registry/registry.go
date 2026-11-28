@@ -105,6 +105,10 @@ type Stats struct {
 	Ready             int
 	Failed            int
 	ConvertedMarkdown int
+	ActivePapers      int
+	RegisteredPDF     int
+	RegisteredMD      int
+	NeedsMineru       int
 }
 
 // normalizedRef is a PaperRef reduced to canonical storage forms.
@@ -499,7 +503,7 @@ func (s *Store) QueryStats(ctx context.Context) (Stats, error) {
 	if !s.ensure(ctx) {
 		return st, ErrCatalogUnavailable
 	}
-	var total, pending, ready, failed, convertedMarkdown int64
+	var total, pending, ready, failed, convertedMarkdown, active, pdf, md, needs int64
 	err := s.pool.QueryRow(ctx, `
 		SELECT
 			count(*)::bigint,
@@ -512,8 +516,25 @@ func (s *Store) QueryStats(ctx context.Context) (Stats, error) {
 					SELECT 1 FROM paper_assets a
 					WHERE a.paper_id = p.paper_id AND a.mineru_md_path IS NOT NULL
 				  )
-			)::bigint
-		FROM papers p`).Scan(&total, &pending, &ready, &failed, &convertedMarkdown)
+			)::bigint,
+			count(*) FILTER (WHERE p.status NOT LIKE 'merged_into:%')::bigint,
+			count(*) FILTER (
+				WHERE p.status NOT LIKE 'merged_into:%'
+				  AND (
+					EXISTS (SELECT 1 FROM paper_sources src WHERE src.paper_id = p.paper_id)
+					OR EXISTS (SELECT 1 FROM paper_assets a WHERE a.paper_id = p.paper_id AND a.pdf_path <> '')
+				  )
+			)::bigint,
+			count(*) FILTER (
+				WHERE p.status NOT LIKE 'merged_into:%'
+				  AND (
+					EXISTS (SELECT 1 FROM parse_bundles b WHERE b.paper_id = p.paper_id)
+					OR EXISTS (SELECT 1 FROM paper_assets a WHERE a.paper_id = p.paper_id AND a.mineru_md_path IS NOT NULL)
+				  )
+			)::bigint,
+			(SELECT count(*) FROM paper_assets a JOIN papers p ON p.paper_id = a.paper_id
+			 WHERE `+needsMineruPredicate+`)
+		FROM papers p`).Scan(&total, &pending, &ready, &failed, &convertedMarkdown, &active, &pdf, &md, &needs)
 	if err != nil {
 		return st, catalogUnavailable("registry: query stats", err)
 	}
@@ -522,6 +543,10 @@ func (s *Store) QueryStats(ctx context.Context) (Stats, error) {
 	st.Ready = int(ready)
 	st.Failed = int(failed)
 	st.ConvertedMarkdown = int(convertedMarkdown)
+	st.ActivePapers = int(active)
+	st.RegisteredPDF = int(pdf)
+	st.RegisteredMD = int(md)
+	st.NeedsMineru = int(needs)
 	return st, nil
 }
 

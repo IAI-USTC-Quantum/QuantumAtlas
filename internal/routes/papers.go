@@ -110,7 +110,7 @@ func RegisterPapers(
 			return needsMineruHandler(re, catalog)
 		}
 		if raw == "stats" {
-			return paperStatsHandler(re, catalog)
+			return paperStatsHandler(re, catalog, contentAccessEnabled(cfg))
 		}
 		// Batch asset-status probe (same path-only special-case family
 		// as stats / lookup): GET /api/papers/status/batch?ids=...
@@ -807,7 +807,7 @@ func doiVersionErrorResponse(re *core.RequestEvent, doi, canonical string, err e
 // When the registry is unreachable (PostgreSQL down, or QATLAS_POSTGRES_DSN unset in
 // local dev) we degrade to {available:false} rather than 500 — the
 // frontend simply hides the tiles.
-func paperStatsHandler(re *core.RequestEvent, catalog *registry.Store) error {
+func paperStatsHandler(re *core.RequestEvent, catalog *registry.Store, showCoverage bool) error {
 	ctx := re.Request.Context()
 	stats, err := catalog.QueryStats(ctx)
 	if err != nil {
@@ -816,14 +816,23 @@ func paperStatsHandler(re *core.RequestEvent, catalog *registry.Store) error {
 		}
 		return re.JSON(http.StatusOK, map[string]any{"available": false})
 	}
-	return re.JSON(http.StatusOK, map[string]any{
+	body := map[string]any{
 		"available":          true,
 		"total":              stats.Total,
 		"pending":            stats.Pending,
 		"ready":              stats.Ready,
 		"failed":             stats.Failed,
 		"converted_markdown": stats.ConvertedMarkdown,
-	})
+	}
+	if showCoverage {
+		body["coverage"] = map[string]int{
+			"active_papers":       stats.ActivePapers,
+			"registered_pdf":      stats.RegisteredPDF,
+			"registered_markdown": stats.RegisteredMD,
+			"needs_mineru":        stats.NeedsMineru,
+		}
+	}
+	return re.JSON(http.StatusOK, body)
 }
 
 // ---------------------------------------------------------------------------

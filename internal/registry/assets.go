@@ -29,6 +29,16 @@ type NeedsMineruRow struct {
 	PDFUploadedAt *time.Time
 }
 
+// Keep operational coverage counts and the work queue on the same predicate.
+const needsMineruPredicate = `
+	a.source = 'arxiv'
+	AND p.status NOT LIKE 'merged_into:%'
+	AND p.arxiv_id IS NOT NULL AND p.arxiv_id <> ''
+	AND a.arxiv_version > 0
+	AND a.pdf_path <> ''
+	AND a.mineru_md_path IS NULL
+	AND (a.lease_expires_at IS NULL OR a.lease_expires_at < now())`
+
 // NeedsMineru returns up to limit arXiv assets with a PDF but no
 // markdown and no active lease, newest first.
 func (s *Store) NeedsMineru(ctx context.Context, limit int) ([]NeedsMineruRow, error) {
@@ -39,9 +49,7 @@ func (s *Store) NeedsMineru(ctx context.Context, limit int) ([]NeedsMineruRow, e
 		SELECT a.paper_id, p.arxiv_id, a.arxiv_version, a.pdf_path, a.pdf_size, a.fetched_at
 		FROM paper_assets a
 		JOIN papers p ON p.paper_id = a.paper_id
-		WHERE a.source = 'arxiv'
-		  AND a.mineru_md_path IS NULL
-		  AND (a.lease_expires_at IS NULL OR a.lease_expires_at < now())
+		WHERE `+needsMineruPredicate+`
 		ORDER BY a.fetched_at DESC NULLS LAST, a.asset_id
 		LIMIT $1`, limit)
 	if err != nil {

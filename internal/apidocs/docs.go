@@ -2251,7 +2251,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Counts of PDFs, markdown, JSON and mineru-pending papers from\nthe S3 paper index. Returns {available:false} when no S3\nbackend is configured.",
+                "description": "Registry counts grouped by lifecycle state. When paper access\nis enabled, coverage includes registered PDFs and Markdown and\nthe eligible MinerU queue. Returns {available:false} if the registry is unavailable.",
                 "produces": [
                     "application/json"
                 ],

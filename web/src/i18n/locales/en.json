@@ -96,6 +96,13 @@
       "contributionGuide": "Read the contribution guide"
     },
   "home": {
+      "coverage": {
+        "title": "Catalog coverage",
+        "pdf": "Papers with registered PDF",
+        "markdown": "Papers with registered Markdown",
+        "queue": "Versions available for conversion",
+        "contribute": "Help convert papers with MinerU"
+      },
     "eyebrow": "Paper registry",
     "title": "QuantumAtlas",
     "subtitle": "Collect quantum-computing papers, search them across providers, and track their ingestion lifecycle.",
@@ -261,6 +268,7 @@
       "paperRef": "Paper ref"
     },
     "list": {
+      "pdfRegistered": "PDF registered",
       "eyebrow": "Paper registry",
       "title": "Papers",
       "subtitle": "Registered papers and their conversion state. The converted-only filter shows papers whose PDF has been processed into markdown.",
@@ -272,6 +280,7 @@
       "searchPlaceholder": "Filter by title…",
       "apply": "Apply",
       "cols": {
+        "pdf": "PDF",
         "title": "Title",
         "arxiv": "arXiv",
         "status": "Status",

@@ -43,6 +43,7 @@ type ListItem struct {
 	ArxivID    string
 	DOI        string
 	Title      string
+	Authors    []string
 	Status     string
 	HasPDF     bool // a default asset exists (pdf_path is NOT NULL per schema)
 	HasMD      bool // the default asset's mineru_md_path IS NOT NULL
@@ -120,8 +121,8 @@ func (s *Store) ListPapers(ctx context.Context, f ListFilter) (items []ListItem,
 	offset := (page - 1) * perPage
 	args = append(args, perPage, offset)
 	query := fmt.Sprintf(`
-		SELECT p.paper_id, p.arxiv_id, p.doi, p.title, p.status,
-		       a.asset_id IS NOT NULL, a.mineru_md_path IS NOT NULL,
+		SELECT p.paper_id, p.arxiv_id, p.doi, p.title, p.authors, p.status,
+		       coalesce(a.pdf_path <> '', false), a.mineru_md_path IS NOT NULL,
 		       coalesce(a.image_count, 0), p.created_at, p.updated_at
 		%s
 		ORDER BY %s DESC, p.paper_id
@@ -138,7 +139,7 @@ func (s *Store) ListPapers(ctx context.Context, f ListFilter) (items []ListItem,
 			arxiv, doi *string
 			title      *string
 		)
-		if err := rows.Scan(&it.PaperID, &arxiv, &doi, &title, &it.Status,
+		if err := rows.Scan(&it.PaperID, &arxiv, &doi, &title, &it.Authors, &it.Status,
 			&it.HasPDF, &it.HasMD, &it.ImageCount, &it.CreatedAt, &it.UpdatedAt); err != nil {
 			return nil, 0, catalogUnavailable("registry: scan paper list row", err)
 		}

@@ -5,6 +5,12 @@ export type PaperStats = {
   ready?: number
   failed?: number
   converted_markdown?: number
+  coverage?: {
+    active_papers: number
+    registered_pdf: number
+    registered_markdown: number
+    needs_mineru: number
+  }
 }
 
 import { pb } from './pb'
@@ -441,6 +447,7 @@ export type PapersListItem = {
   arxiv_id?: string
   doi?: string
   title?: string
+  authors?: string[]
   status: string
   has_pdf: boolean
   has_md: boolean
@@ -692,6 +699,7 @@ export type AdminPluginManifestField = {
 export type AdminPluginManifestSection = {
   key: string
   title: string
+  authors?: string[]
   description?: string
   fields: AdminPluginManifestField[]
 }

@@ -3955,9 +3955,9 @@ paths:
   /api/papers/stats:
     get:
       description: |-
-        Counts of PDFs, markdown, JSON and mineru-pending papers from
-        the S3 paper index. Returns {available:false} when no S3
-        backend is configured.
+        Registry counts grouped by lifecycle state. When paper access
+        is enabled, coverage includes registered PDFs and Markdown and
+        the eligible MinerU queue. Returns {available:false} if the registry is unavailable.
       produces:
       - application/json
       responses:

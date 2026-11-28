@@ -20,7 +20,7 @@ func callStats(t *testing.T, catalog *registry.Store) map[string]any {
 	re := &core.RequestEvent{}
 	re.Request = req
 	re.Response = rec
-	if err := paperStatsHandler(re, catalog); err != nil {
+	if err := paperStatsHandler(re, catalog, false); err != nil {
 		t.Fatalf("paperStatsHandler: %v", err)
 	}
 	var body map[string]any

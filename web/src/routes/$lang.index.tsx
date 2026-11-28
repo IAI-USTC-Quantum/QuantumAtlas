@@ -1,12 +1,13 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { Activity, FileText, Search } from 'lucide-react'
+import { Activity, Database, FileText, Search } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { MetricGrid } from '@/components/metric-grid'
 import { Panel } from '@/components/panel'
 import { StatusBlock } from '@/components/status-block'
+import type { PaperStats } from '@/lib/api'
 import { useLang } from '@/hooks/use-lang'
 import { usePaperStats, usePapersList } from '@/lib/queries'
 
@@ -61,6 +62,8 @@ function HomePage() {
           </p>
         </Panel>
       )}
+
+      {paperStats.data?.coverage ? <CoveragePanel coverage={paperStats.data.coverage} /> : null}
 
       <Panel
         title={t('convertedPapers')}
@@ -125,6 +128,39 @@ function HomePage() {
         </div>
       </Panel>
     </section>
+  )
+}
+
+function CoveragePanel({ coverage }: { coverage: NonNullable<PaperStats['coverage']> }) {
+  const { t, i18n } = useTranslation('home')
+  const percent = new Intl.NumberFormat(i18n.resolvedLanguage, {
+    style: 'percent',
+    maximumFractionDigits: 1,
+  })
+  const count = new Intl.NumberFormat(i18n.resolvedLanguage)
+  const ratio = (registered: number) => coverage.active_papers
+    ? percent.format(registered / coverage.active_papers)
+    : '—'
+  return (
+    <Panel title={t('coverage.title')} icon={Database}>
+      <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-3">
+        <div>
+          <dt className="text-muted-foreground">{t('coverage.pdf')}</dt>
+          <dd className="mt-1 text-lg font-semibold tabular-nums">{ratio(coverage.registered_pdf)}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">{t('coverage.markdown')}</dt>
+          <dd className="mt-1 text-lg font-semibold tabular-nums">{ratio(coverage.registered_markdown)}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">{t('coverage.queue')}</dt>
+          <dd className="mt-1 text-lg font-semibold tabular-nums">{count.format(coverage.needs_mineru)}</dd>
+        </div>
+      </dl>
+      <a className="mt-3 inline-block text-sm text-primary hover:underline" href="/doc/client/parse-with-mineru.html">
+        {t('coverage.contribute')}
+      </a>
+    </Panel>
   )
 }
 

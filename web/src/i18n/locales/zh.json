@@ -96,6 +96,13 @@
       "contributionGuide": "查看贡献指南"
     },
   "home": {
+      "coverage": {
+        "title": "目录资产覆盖率",
+        "pdf": "已登记 PDF 的论文",
+        "markdown": "已登记 Markdown 的论文",
+        "queue": "可领取转换的版本数",
+        "contribute": "使用 MinerU 帮助转换论文"
+      },
     "eyebrow": "论文注册库",
     "title": "QuantumAtlas",
     "subtitle": "收集量子计算论文，跨数据源检索，并跟踪其入库生命周期。",
@@ -261,6 +268,7 @@
       "paperRef": "论文引用"
     },
     "list": {
+      "pdfRegistered": "已登记 PDF",
       "eyebrow": "论文注册库",
       "title": "论文",
       "subtitle": "已注册论文及其转换状态。「仅看已转换」筛选出 PDF 已转换为 Markdown 的论文。",
@@ -272,6 +280,7 @@
       "searchPlaceholder": "按标题筛选…",
       "apply": "筛选",
       "cols": {
+        "pdf": "PDF",
         "title": "标题",
         "arxiv": "arXiv",
         "status": "状态",

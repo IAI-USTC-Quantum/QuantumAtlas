@@ -116,6 +116,7 @@ func papersListHandler(re *core.RequestEvent, catalog *registry.Store) error {
 			"arxiv_id":    it.ArxivID,
 			"doi":         it.DOI,
 			"title":       it.Title,
+			"authors":     append([]string{}, it.Authors...),
 			"status":      it.Status,
 			"has_pdf":     it.HasPDF,
 			"has_md":      it.HasMD,
