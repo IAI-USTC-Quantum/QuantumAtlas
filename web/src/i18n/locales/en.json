@@ -85,6 +85,16 @@
       "copy": "This route is not part of the web workspace."
     }
   },
+    "landing": {
+      "navigation": "Public navigation",
+      "headline": "Trace quantum computing research to its sources",
+      "description": "QuantumAtlas is a research workspace for finding quantum computing papers, comparing versions, and checking claims against their original sources.",
+      "signIn": "Sign in",
+      "docs": "Documentation",
+      "contributeTitle": "Contribute with the CLI",
+      "contributeDescription": "Register a paper, submit source files or converted Markdown, and help other researchers verify the material.",
+      "contributionGuide": "Read the contribution guide"
+    },
   "home": {
     "eyebrow": "Paper registry",
     "title": "QuantumAtlas",

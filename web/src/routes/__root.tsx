@@ -10,11 +10,11 @@ export const Route = createRootRoute({
   notFoundComponent: NotFoundView,
 })
 
-// Routes that don't require an authenticated session. These live at the
+// Public landing and OAuth routes live at the
 // top level (no language prefix) because the OAuth flow happens before
 // we know the user's language preference, and bookmarks / external
 // redirects (e.g. GitHub callback) cannot encode a language.
-const ANON_ROUTES = new Set(['/login', '/auth/callback'])
+const ANON_ROUTES = new Set(['/', '/login', '/auth/callback'])
 
 function RootLayout() {
   const { t } = useTranslation('auth')
@@ -44,7 +44,7 @@ function RootLayout() {
     }
   }, [auth.isChecking, auth.isAuthed, onAnonRoute, navigate, href])
 
-  if (auth.isChecking) {
+  if (auth.isChecking && pathname !== '/') {
     return (
       <div className="flex min-h-svh flex-col items-center justify-center gap-3 text-muted-foreground">
         <Loader2 className="size-7 animate-spin" />
