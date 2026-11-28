@@ -28,6 +28,10 @@ func TestNewEnforcer(t *testing.T) {
 		{ScopePluginsRead, "plugins", "read", true},
 		{ScopePluginsRead, "papers", "write", false},
 		{ScopePapersWrite, "plugins", "read", false},
+		{ScopePursuitRead, "pursuit", "read", true},
+		{ScopePursuitRead, "pursuit", "write", false},
+		{ScopePursuitRead, "papers", "read", false},
+		{ScopePapersRead, "pursuit", "read", false},
 		{"bogus", "papers", "write", false},
 	}
 	for _, tc := range cases {

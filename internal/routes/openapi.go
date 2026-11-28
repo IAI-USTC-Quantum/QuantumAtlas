@@ -1213,6 +1213,21 @@ func docDeletePAT() {}
 // @Router      /api/pat/scopes [get]
 func docPATScopes() {}
 
+// patWhoami returns the user identity bound to the current credential.
+//
+// @Summary     Inspect the current credential
+// @Description Returns the bound user's ID and display name, credential scopes, UTC expiration (RFC 3339), and source (pat or session).
+// @Description Any valid user PAT can inspect itself, including PATs with no scopes. Sessions report the implicit wildcard scope.
+// @Description Polling this endpoint does not update PAT last_used_at.
+// @Tags        PAT
+// @Produce     json
+// @Security    BearerAuth
+// @Success     200 {object} patWhoamiResponse
+// @Failure     401 {object} map[string]string "missing or invalid credential"
+// @Failure     403 {object} map[string]string "system PAT has no user identity"
+// @Router      /api/pat/whoami [get]
+func docPATWhoami() {}
+
 // --- Me (user dashboard) -----------------------------------------------------
 //
 // Read-only self-service surface behind the SPA's user dashboard.

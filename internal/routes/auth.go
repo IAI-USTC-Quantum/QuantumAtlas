@@ -35,18 +35,17 @@
 // The system PAT is the only path that authenticates without a users
 // record on re.Auth. sessionGuard (used by /api/pat) rejects it for
 // the same reason it rejects user PATs: a leaked credential must not
-// be able to mint more PAT records. Every other handler ignores
-// re.Auth, so the system PAT works transparently for them.
+// be able to mint more PAT records. The PAT identity endpoint
+// also rejects system PATs because they have no user record.
 //
 // Endpoints that stay open without auth: /api/health, /api/server/info,
 // /install-qatlasd.sh, /swagger/*, /api/pat/scopes (pure constant — the
 // scope vocabulary), the SPA shell at /{path...} (no data — data lives
 // behind the gated APIs), and the PocketBase OAuth callback
-// (/api/oauth2-redirect). Everything else — including papers
-// reads — requires authGuard plus the matching scopeGuard
-// (papers:read). The knowledge base is not
-// anonymously readable; see docs/concepts/auth-model.md for the full
-// rationale and the per-endpoint table.
+// (/api/oauth2-redirect). Business APIs such as paper reads require
+// authGuard plus the matching scopeGuard (papers:read). The PAT
+// identity endpoint checks authentication and a bound user record.
+// See docs/concepts/auth-model.md for the per-endpoint table.
 //
 // Two further wrappers layer on top of authGuard:
 //
@@ -56,8 +55,8 @@
 //     GitHub fine-grained PAT design).
 //
 //   - scopeGuard: requires a specific (resource, action) scope. Used
-//     by every read endpoint (*:read) and every write endpoint
-//     (*:write). Session callers and system PATs holding ScopeMaster
+//     by business read (*:read) and write (*:write) endpoints.
+//     Session callers and system PATs holding ScopeMaster
 //     bypass the check via the implicit short-circuit in pat.Allows.
 
 package routes
@@ -77,8 +76,9 @@ import (
 // String values, not types, so the keys are robust against package
 // reorgs and are inspectable from any handler.
 const (
-	authSourceKey = "qatlas.auth.source"
-	authScopesKey = "qatlas.auth.scopes"
+	authSourceKey    = "qatlas.auth.source"
+	authScopesKey    = "qatlas.auth.scopes"
+	authExpiresAtKey = "qatlas.auth.expires_at"
 )
 
 // authSource discriminates how the current request was authenticated.
@@ -124,8 +124,12 @@ func UseSystemPAT(s *pat.SystemPAT) {
 // or by us, in-place, after a successful PAT lookup (for "qat_"
 // bearers).
 func authGuard(handler func(re *core.RequestEvent) error) func(re *core.RequestEvent) error {
+	return authGuardWithPATUsage(handler, true)
+}
+
+func authGuardWithPATUsage(handler func(re *core.RequestEvent) error, recordUsage bool) func(re *core.RequestEvent) error {
 	return func(re *core.RequestEvent) error {
-		if !isAuthorized(re) {
+		if !isAuthorized(re, recordUsage) {
 			return re.JSON(http.StatusUnauthorized, map[string]string{
 				"detail": "authentication required (sign in at /login then mint a PAT at /pat, or set QATLAS_SYSTEM_PAT on the server for ops scripts)",
 			})
@@ -157,16 +161,15 @@ func sessionGuard(handler func(re *core.RequestEvent) error) func(re *core.Reque
 //     mounted via UseSystemPAT and the bearer matches it bit-for-bit
 //     (constant-time), we mark the request as system-sourced and
 //     stash the configured scope list. re.Auth STAYS nil — system
-//     PATs are not tied to any users row; handlers that need a
-//     user record (currently only /api/pat itself) are gated by
-//     sessionGuard which rejects this source.
+//     PATs are not tied to any users row. Session-only handlers and
+//     the PAT identity endpoint reject this source.
 //
 //  2. User PAT path: if the Authorization header is "Bearer qat_..."
 //     we resolve it against the pat_tokens collection. On success
 //     we mount the linked users record on re.Auth (so downstream
 //     handlers behave the same as for a JWT-authed request), stash
-//     the granted scope list under authScopesKey, mark the request
-//     as PAT-sourced, and fire-and-forget a last_used_at bump.
+//     the granted scopes and expiry, mark the request as PAT-sourced,
+//     and fire-and-forget a last_used_at bump when recordUsage is set.
 //     A PAT whose owner has been deactivated (auth.DisabledField)
 //     is rejected — see the disabled checks below.
 //
@@ -180,7 +183,7 @@ func sessionGuard(handler func(re *core.RequestEvent) error) func(re *core.Reque
 //
 // Admin allowlist gating remains a separate concern handled by a
 // future requireAdmin wrapper.
-func isAuthorized(re *core.RequestEvent) bool {
+func isAuthorized(re *core.RequestEvent, recordUsage bool) bool {
 	token := bearerToken(re)
 
 	// System PAT: cheap constant-time check; falls through on miss
@@ -207,7 +210,10 @@ func isAuthorized(re *core.RequestEvent) bool {
 		re.Auth = userRec
 		re.Set(authSourceKey, authSourcePAT)
 		re.Set(authScopesKey, decodeScopes(patRec.GetString("scopes")))
-		markPATUsed(re.App, patRec)
+		re.Set(authExpiresAtKey, patRec.GetDateTime("expires_at").Time())
+		if recordUsage {
+			markPATUsed(re.App, patRec)
+		}
 		return true
 	}
 

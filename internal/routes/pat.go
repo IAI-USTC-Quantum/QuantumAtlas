@@ -22,7 +22,7 @@ const MaxPATExpiryDays = 365
 
 // RegisterPAT wires the /api/pat surface for Personal Access Tokens.
 //
-// All three endpoints sit behind sessionGuard, NOT authGuard — a
+// The three management endpoints sit behind sessionGuard — a
 // leaked PAT must not be usable to mint or revoke other PATs. The
 // only way to manage PATs is through the interactive browser session
 // (sign in with GitHub, get a session token, post to /api/pat). This
@@ -34,6 +34,7 @@ const MaxPATExpiryDays = 365
 //	POST   /api/pat       — create new PAT, returns plaintext ONCE
 //	GET    /api/pat       — list current user's PATs (no plaintext, no hash)
 //	DELETE /api/pat/{id}  — revoke (hard-delete) one of current user's PATs
+//	GET    /api/pat/whoami — inspect the current credential and its user identity
 //
 // Why a custom surface instead of the auto-generated PocketBase
 // collection API? Two reasons:
@@ -53,6 +54,7 @@ func RegisterPAT(se *core.ServeEvent, app core.App) {
 	se.Router.POST("/api/pat", sessionGuard(patCreateHandler(app)))
 	se.Router.GET("/api/pat", sessionGuard(patListHandler(app)))
 	se.Router.DELETE("/api/pat/{id}", sessionGuard(patDeleteHandler(app)))
+	se.Router.GET("/api/pat/whoami", authGuardWithPATUsage(patWhoamiHandler, false))
 
 	// GET /api/pat/scopes — expose the canonical scope vocabulary to
 	// the SPA so the create form can render checkboxes with current
@@ -154,10 +156,8 @@ func patCreateHandler(app core.App) func(re *core.RequestEvent) error {
 		}
 
 		// Scope validation — bogus / wildcard scopes are 400, not 500.
-		// Empty scopes is allowed; the resulting PAT just can't call
-		// any write endpoint (default-deny). User can still use it as
-		// a read-credential placeholder if/when read endpoints get
-		// gated in the future.
+		// An empty list grants no business scopes but still permits
+		// credential introspection via /api/pat/whoami.
 		if err := pat.ValidateScopes(body.Scopes); err != nil {
 			return re.JSON(http.StatusBadRequest, map[string]string{"detail": err.Error()})
 		}
