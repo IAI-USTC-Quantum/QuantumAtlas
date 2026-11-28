@@ -505,6 +505,17 @@ caddy-security / oauth2-proxy 这类身份代理；反代只承担 SNI 选路 + 
 如需在边缘补一层 IP/路径 ACL、按域名分流多服务、或做 raw 对象存储反代
 （`raw.your-domain.tld` → RustFS），Caddy 模板下面给出。
 
+### 旧资产桶对账
+
+运行 `qatlasd storage reconcile --json` 对照 PDF、Markdown 和图片桶。命令先列
+一级目录，再逐个列 YYMM 和 `doi/` 分片。报告标明采用分片清单，记录扫描范围内的对象数和
+论文版本数。任一分片读取失败都会中止。Markdown 缺 PDF 或图片缺 Markdown 时返回非零状态。
+
+旧式裸编号单列在 `legacy_bare_pdf`，便于核对学科分类。带学科前缀的编号按完整身份比较。
+分片范围外的一级目录列在 `other_prefixes`。新不变内容桶的校验以源文件 SHA-256 和解析
+manifest 为准。
+
+
 ### 路径分类与对应处理
 
 | 路径 | 鉴权层 | 反代怎么写 |
