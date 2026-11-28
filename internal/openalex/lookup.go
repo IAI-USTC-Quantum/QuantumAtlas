@@ -1,27 +1,8 @@
-// DOI → fetchable-paper resolver via OpenAlex's public API.
+// DOI → bibliographic metadata and fetchable PDF locations.
+// An indexed local OpenAlex record takes precedence. The public API
+// can fill local misses when a contact address is configured.
 //
-// Used by the paper-access router to accept DOIs in the same
-// `/api/papers/{id_or_doi}/markdown` URL path that already accepts
-// arxiv ids — when the path matches the DOI shape `10.<reg>/<suffix>`
-// the router calls Resolver.ResolveDOI and then dispatches on the
-// Resolution: an arXiv twin goes to the arxiv pipeline; a published-only
-// OA work (best_oa_location.pdf_url) goes to the DOI fetch pipeline
-// (mineru.Converter.EnsureByDOI). The handler itself stays DOI-agnostic.
-//
-// This is the v1 implementation per plan §2.3: hit the OpenAlex public
-// API at runtime. A follow-up (issue #11) will swap this for a Neo4j
-// :PaperWork.doi index lookup once the OpenAlex bootstrap is reliable
-// in production. Keeping the public API as the fallback (or as the
-// only path during transition) is acceptable because:
-//
-//   - polite-pool requests with a configured mailto are reliable enough
-//     for low-volume access (we cache resolutions for 5 min);
-//   - the singleflight wrapper collapses concurrent requests for the
-//     same DOI to one upstream call;
-//   - negative caching (1 min TTL) prevents a flood of unknown-DOI
-//     lookups from hammering OpenAlex.
-//
-// SECURITY: DOI suffixes can contain slashes and many special chars
+//// SECURITY: DOI suffixes can contain slashes and many special chars
 // (DOI grammar is essentially "anything URL-safe"). The resolver
 // URL-escapes the suffix before building the OpenAlex URL so callers
 // can't inject `?` / `#` to redirect the request elsewhere.
@@ -67,7 +48,7 @@ var (
 	// without a Mailto — OpenAlex polite-pool requires mailto, and a
 	// resolver without one would be both rude and rate-limited.
 	// Surfaces as 503 to the client.
-	ErrNotConfigured = errors.New("openalex: resolver missing mailto (set QATLAS_OPENALEX_MAILTO)")
+	ErrNotConfigured = errors.New("openalex: requested DOI source is not configured")
 	// ErrInvalidDOI is returned for input that doesn't look like a DOI
 	// (no `10.<digits>/<suffix>` prefix, exceeds MaxDOILen, contains
 	// control chars). Surfaces as 400 to the client.
@@ -87,10 +68,11 @@ var (
 
 // Config configures a Resolver. Zero values fall back to Default*.
 type Config struct {
-	// Mailto is the polite-pool contact email. REQUIRED — without it
-	// New returns an enabled=false resolver that errors out on every
-	// call. The same email is also folded into the User-Agent for
-	// audit on OpenAlex's side.
+	// LocalDOI returns the original OpenAlex JSON record for a normalized
+	// DOI. A configured local store is sufficient for local-only use.
+	LocalDOI func(context.Context, string) (json.RawMessage, bool, error)
+
+	// Mailto enables the optional public API fallback on local misses.
 	Mailto string
 
 	// BaseURL is the OpenAlex DOI lookup endpoint; default
@@ -122,15 +104,7 @@ type Config struct {
 // concurrent use; concurrent requests for the same DOI are coalesced
 // via singleflight to a single upstream call.
 //
-// Cache is PER-PROCESS (in-memory LRU). Two qatlasd processes (e.g.
-// active-active edges) each maintain independent caches, so the same
-// DOI resolved on both edges incurs two OpenAlex hits within the TTL.
-// Acceptable for current scale (~2 edges, low
-// DOI QPS, polite-pool 10 req/s budget per IP); cross-edge cache
-// sharing (Redis or local Neo4j index) is tracked in issue #13 (the
-// MinerU dedupe issue covers shared-state infrastructure that the
-// DOI cache would naturally share) — independent of issue #11 which
-// is about replacing OpenAlex itself with a local index.
+// The bounded cache and singleflight avoid duplicate work within one process.
 type Resolver struct {
 	cfg     Config
 	enabled bool
@@ -154,13 +128,10 @@ type cacheEntry struct {
 	expiresAt time.Time
 }
 
-// New constructs a Resolver. When cfg.Mailto is empty the returned
-// resolver is in "disabled" mode — every ResolveDOI call returns
-// ErrNotConfigured. This is intentional: the master switch
-// QATLAS_PAPER_ACCESS_ENABLED may be ON while OpenAlex mailto is
-// forgotten; we want a clear 503 + WARN log rather than silently
-// degrading into anonymous rate-limited mode.
+// New builds a resolver for a local DOI index and optional live OpenAlex
+// fallback. Empty configuration leaves both sources disabled.
 func New(cfg Config) *Resolver {
+	cfg.Mailto = strings.TrimSpace(cfg.Mailto)
 	if cfg.BaseURL == "" {
 		cfg.BaseURL = DefaultBaseURL
 	}
@@ -187,16 +158,18 @@ func New(cfg Config) *Resolver {
 	}
 	return &Resolver{
 		cfg:     cfg,
-		enabled: strings.TrimSpace(cfg.Mailto) != "",
+		enabled: cfg.LocalDOI != nil || cfg.Mailto != "",
 		client:  cfg.HTTPClient,
 		now:     cfg.Now,
 		cache:   make(map[string]cacheEntry, cfg.MaxCacheSize),
 	}
 }
 
-// Enabled reports whether the resolver has a mailto configured. False
-// → every ResolveDOI returns ErrNotConfigured.
+// Enabled reports whether DOI reads have a configured source.
 func (r *Resolver) Enabled() bool { return r.enabled }
+
+// RemoteEnabled reports whether live OpenAlex work acquisition is configured.
+func (r *Resolver) RemoteEnabled() bool { return r.cfg.Mailto != "" }
 
 // Resolution is what a successful ResolveDOI returns. Exactly one of the
 // two fields may be empty:
@@ -415,18 +388,32 @@ func (r *Resolver) lookup(ctx context.Context, doi string) (Resolution, error) {
 	return res, nil
 }
 
-// fetchWork performs the OpenAlex `/works/doi:<doi>` round-trip and
-// decodes the Work record. doi MUST be pre-normalized (lower-cased,
-// prefix-stripped). Returns ErrDOINotFound on a 404, ErrUpstream on
-// transport / non-2xx / decode failures. Unlike lookup() it does NOT
-// require any arxiv presence — the full record (title, authors,
-// locations) is returned so callers can verify published-only works.
+// fetchWork prefers the local corpus and uses the remote API for misses
+// when configured. Local database errors stay distinguishable from misses.
 func (r *Resolver) fetchWork(ctx context.Context, doi string) (Work, error) {
+	if r.cfg.LocalDOI != nil {
+		localCtx, cancel := context.WithTimeout(ctx, r.cfg.HTTPTimeout)
+		raw, found, err := r.cfg.LocalDOI(localCtx, doi)
+		cancel()
+		if err != nil {
+			return Work{}, fmt.Errorf("%w: local DOI lookup: %w", ErrUpstream, err)
+		}
+		if found {
+			return decodeWork(raw)
+		}
+	}
+	if !r.RemoteEnabled() {
+		return Work{}, ErrDOINotFound
+	}
 	target := r.cfg.BaseURL + url.PathEscape(doi) + "?mailto=" + url.QueryEscape(r.cfg.Mailto)
 	body, err := r.getRaw(ctx, target)
 	if err != nil {
 		return Work{}, err
 	}
+	return decodeWork(body)
+}
+
+func decodeWork(body []byte) (Work, error) {
 	var work Work
 	if err := json.Unmarshal(body, &work); err != nil {
 		return Work{}, fmt.Errorf("%w: decode body: %v", ErrUpstream, err)
@@ -458,7 +445,7 @@ type workFetchResult struct {
 // redundant. Coalescing still cuts a concurrent-miss stampede to a single
 // polite-pool request.
 func (r *Resolver) FetchWorkRecord(ctx context.Context, kind, id string) (json.RawMessage, Work, error) {
-	if !r.enabled {
+	if !r.RemoteEnabled() {
 		return nil, Work{}, ErrNotConfigured
 	}
 	// worksBase is the endpoint without the DOI convenience suffix, e.g.
@@ -495,9 +482,9 @@ func (r *Resolver) FetchWorkRecord(ctx context.Context, kind, id string) (json.R
 		if ferr != nil {
 			return nil, ferr
 		}
-		var work Work
-		if uerr := json.Unmarshal(body, &work); uerr != nil {
-			return nil, fmt.Errorf("%w: decode body: %v", ErrUpstream, uerr)
+		work, err := decodeWork(body)
+		if err != nil {
+			return nil, err
 		}
 		return workFetchResult{raw: json.RawMessage(body), work: work}, nil
 	})

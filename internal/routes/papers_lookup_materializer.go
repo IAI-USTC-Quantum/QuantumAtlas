@@ -81,7 +81,7 @@ func newCorpusMaterializer(corpus *openalexcorpus.Store, resolver *openalex.Reso
 	loader := func(ctx context.Context, ref string) (corpusValue, error) {
 		// No resolver / not configured → the corpus is read-only; a miss stays a
 		// miss with no upstream call (mirrors the old lazyFetch guard).
-		if resolver == nil || !resolver.Enabled() {
+		if resolver == nil || !resolver.RemoteEnabled() {
 			return corpusValue{}, lazyload.ErrNotFound
 		}
 		kind, id, ok := splitRef(ref)
