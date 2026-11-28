@@ -48,6 +48,16 @@ Type=simple
 {{- if .UserName}}
 User={{.UserName}}
 {{- end}}
+{{- with index .Option "StateDirectory"}}
+DynamicUser=yes
+StateDirectory={{.}}
+StateDirectoryMode=0700
+CacheDirectory={{.}}
+CacheDirectoryMode=0700
+{{- end}}
+{{- with index .Option "ConfigCredential"}}
+LoadCredential={{.}}
+{{- end}}
 WorkingDirectory={{.WorkingDirectory}}
 {{range $k, $v := .EnvVars -}}
 Environment={{$k}}={{$v}}
@@ -59,6 +69,12 @@ KillSignal=SIGINT
 TimeoutStopSec=15
 
 # systemd sandboxing — defense-in-depth hardening; see systemd.exec(5).
+{{- if index .Option "StateDirectory"}}
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+{{- else}}
 # ReadWritePaths must cover every directory the server writes to
 # (pb_data_dir, data_dir, the wiki checkout, and the config file's dir).
 NoNewPrivileges=true
@@ -66,6 +82,7 @@ PrivateTmp=true
 ProtectSystem=full
 ProtectHome=no
 ReadWritePaths={{index .Option "ReadWritePaths"}}
+{{- end}}
 LockPersonality=true
 RestrictRealtime=true
 

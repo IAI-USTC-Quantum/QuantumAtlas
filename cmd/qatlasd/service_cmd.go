@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"os/user"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -132,7 +133,7 @@ Examples:
 	cmd.Flags().StringVar(&opts.Name, "name", defaultServiceName, "Service unit name (<name>.service on Linux)")
 	cmd.Flags().StringVar(&opts.Mode, "mode", "", `"user" or "system" (default: auto-detected from uid; prompted in TTY)`)
 	cmd.Flags().StringVar(&opts.ConfigPath, "config", "",
-		"Path to config.yaml (default: ~/.qatlas/config.yaml when it exists). The path is passed to the daemon as `qatlasd --config <path> serve`. Empty / not found is OK — the unit will be generated without pinning a config file and qatlasd falls back to its default path.")
+		"Path to config.yaml (systemd system mode defaults to /etc/qatlasd/config.yaml; user mode uses ~/.qatlas/config.yaml when present).")
 	cmd.Flags().StringVar(&opts.Bind, "bind", "127.0.0.1:4200",
 		"HTTP bind address for `serve --http=...` (overrides http_addr from config.yaml)")
 	cmd.Flags().BoolVar(&opts.DryRun, "dry-run", false, "Render the unit to stdout without writing or reloading systemd")
@@ -162,6 +163,13 @@ func runServiceInstall(opts serviceInstallOpts) error {
 	execPath, err := os.Executable()
 	if err != nil {
 		return fmt.Errorf("os.Executable: %w", err)
+	}
+	if linuxSystemMode(opts) && !opts.DryRun {
+		for _, dir := range []string{"/home/", "/root/", "/run/user/"} {
+			if strings.HasPrefix(execPath, dir) {
+				return errors.New("system service executable must be outside protected home directories; install it in /usr/local/bin")
+			}
+		}
 	}
 
 	rendered, err := renderSystemdUnit(cfg, execPath)
@@ -219,7 +227,11 @@ func runServiceInstall(opts serviceInstallOpts) error {
 	fmt.Printf("Installed service %s (mode=%s).\n", opts.Name, opts.Mode)
 	if opts.ConfigPath != "" {
 		absConfig, _ := filepath.Abs(opts.ConfigPath)
-		fmt.Printf("The unit passes --config %s to the daemon.\n", absConfig)
+		if linuxSystemMode(opts) {
+			fmt.Printf("The unit loads %s as a systemd credential.\n", absConfig)
+		} else {
+			fmt.Printf("The unit passes --config %s to the daemon.\n", absConfig)
+		}
 		fmt.Printf("Edit that file and `systemctl%s restart %s` to apply config changes.\n",
 			userFlagFor(opts.Mode), opts.Name)
 	} else {
@@ -281,6 +293,14 @@ func resolveMode(opts *serviceInstallOpts, tty bool) error {
 func resolveConfigPath(opts *serviceInstallOpts, tty bool) error {
 	if opts.ConfigPath != "" {
 		return validateConfigPath(opts.ConfigPath)
+	}
+	if linuxSystemMode(*opts) {
+		const systemConfig = "/etc/qatlasd/config.yaml"
+		if err := validateConfigPath(systemConfig); err != nil {
+			return fmt.Errorf("system service needs a configuration file; pass --config or install %s: %w", systemConfig, err)
+		}
+		opts.ConfigPath = systemConfig
+		return nil
 	}
 	// Resolve the default path against the EFFECTIVE home (sudo-aware)
 	// rather than os.UserHomeDir — under sudo, $HOME is /root but the
@@ -406,6 +426,9 @@ func computeReadWritePaths(absConfig string) []string {
 //   - still grants the standard XDG / Wiki ReadWritePaths so the daemon
 //     can write pb_data
 func buildServiceConfig(opts serviceInstallOpts) (*service.Config, error) {
+	if linuxSystemMode(opts) {
+		return buildHardenedSystemdConfig(opts)
+	}
 	var workingDir string
 	var rwPaths []string
 	arguments := []string{}
@@ -452,6 +475,60 @@ func buildServiceConfig(opts serviceInstallOpts) (*service.Config, error) {
 			"UserService":    opts.Mode == "user",
 			"ReadWritePaths": strings.Join(rwPaths, " "),
 			"WantedBy":       wantedBy,
+		},
+	}, nil
+}
+
+func linuxSystemMode(opts serviceInstallOpts) bool {
+	return runtime.GOOS == "linux" && opts.Mode == "system"
+}
+
+func buildHardenedSystemdConfig(opts serviceInstallOpts) (*service.Config, error) {
+	if opts.ConfigPath == "" {
+		return nil, errors.New("system service requires --config")
+	}
+	absConfig, err := filepath.Abs(opts.ConfigPath)
+	if err != nil {
+		return nil, fmt.Errorf("config abs: %w", err)
+	}
+	if strings.ContainsAny(absConfig, "\r\n") {
+		return nil, errors.New("config path must fit on one systemd unit line")
+	}
+	// Use %S for the service manager's state root. qatlasd appends
+	// qatlasd/{data,raw,pb_data} to XDG_DATA_HOME for its default paths.
+	xdgDataHome, xdgCacheHome := "%S", "%C"
+	stateDirectory := defaultServiceName
+	if opts.Name != defaultServiceName {
+		for _, ch := range opts.Name {
+			if !(ch >= 'a' && ch <= 'z' || ch >= 'A' && ch <= 'Z' || ch >= '0' && ch <= '9' || ch == '-' || ch == '_' || ch == '.' || ch == '@') {
+				return nil, errors.New("invalid character in system service name")
+			}
+		}
+		if opts.Name == "" || opts.Name == "." || opts.Name == ".." {
+			return nil, errors.New("system service name is required")
+		}
+		stateDirectory = opts.Name + "/" + defaultServiceName
+		xdgDataHome += "/" + opts.Name
+		xdgCacheHome += "/" + opts.Name
+	}
+	return &service.Config{
+		Name:             opts.Name,
+		DisplayName:      "QuantumAtlas server",
+		Description:      "QuantumAtlas server (Go + PocketBase)",
+		WorkingDirectory: "%S/" + stateDirectory,
+		Arguments:        []string{"--config", "%d/config.yaml", "serve", "--http=" + opts.Bind},
+		EnvVars: map[string]string{
+			"XDG_CACHE_HOME":  xdgCacheHome,
+			"XDG_CONFIG_HOME": xdgDataHome,
+			"XDG_DATA_HOME":   xdgDataHome,
+			"XDG_STATE_HOME":  xdgDataHome,
+		},
+		Option: service.KeyValue{
+			"SystemdScript":    serviceUnitTemplate,
+			"UserService":      false,
+			"StateDirectory":   stateDirectory,
+			"ConfigCredential": strconv.Quote("config.yaml:" + strings.ReplaceAll(absConfig, "%", "%%")),
+			"WantedBy":         "multi-user.target",
 		},
 	}, nil
 }
