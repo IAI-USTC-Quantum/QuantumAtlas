@@ -170,6 +170,10 @@ func TestDispatchDetailByIdentifier_ExplicitArxivVersionSelection(t *testing.T) 
 		if string(versions) != "[2,3]" {
 			t.Fatalf("registered versions = %s", versions)
 		}
+		eprint, ok := body["arxiv_eprint"].(map[string]any)
+		if !ok || eprint["state"] != "upstream_only" || eprint["url"] != "https://arxiv.org/e-print/"+tc.requested {
+			t.Fatalf("invalid versioned arXiv source: %+v", body)
+		}
 		assets := body["assets"].([]any)
 		if assets[0].(map[string]any)["pdf_identity_state"] != "unverified" ||
 			assets[1].(map[string]any)["pdf_identity_state"] != "registered" {

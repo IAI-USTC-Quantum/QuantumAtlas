@@ -2742,7 +2742,8 @@ paths:
         the registry; a valid identifier the server does not
         host answers 404 pointing at GET /api/papers/lookup for
         metadata resolution. Explicit arXiv vN requests include
-        arxiv_version_selection. Each asset includes pdf_identity_state.
+        arxiv_version_selection and the upstream-only arxiv_eprint URL.
+        Each asset includes pdf_identity_state.
       parameters:
       - description: 'paper id: qa_... | arXiv id | DOI'
         in: path

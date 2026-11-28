@@ -21,7 +21,9 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/IAI-USTC-Quantum/QuantumAtlas/internal/ingest"
@@ -172,7 +174,7 @@ func rejectEmptySearchEntry(re *core.RequestEvent, entry search.SearchEntry) boo
 // paths, and via dispatchDetailByIdentifier for arXiv-id / DOI paths):
 // the registry paper — status, identities, and its assets. catalog is
 // the paperCatalog seam so tests can drive this without PostgreSQL.
-func paperDetailHandler(re *core.RequestEvent, catalog paperCatalog, paperID string, requestedVersion int, ingester *ingest.Ingester, converter *mineru.Converter) error {
+func paperDetailHandler(re *core.RequestEvent, catalog paperCatalog, paperID, requestedArxivID string, ingester *ingest.Ingester, converter *mineru.Converter) error {
 	ctx := re.Request.Context()
 	detail, found, err := catalog.GetWithAssets(ctx, paperID)
 	if err != nil {
@@ -236,7 +238,7 @@ func paperDetailHandler(re *core.RequestEvent, catalog paperCatalog, paperID str
 		"assets":      assets,
 		"acquisition": paperAcquisition(ctx, p, detail.Assets, ingester, converter),
 	}
-	if requestedVersion > 0 {
+	if requestedVersion := registry.ArxivVersionOf(requestedArxivID); requestedVersion > 0 {
 		versions, err := registeredArxivVersions(ctx, catalog, detail, requestedVersion)
 		if err != nil {
 			return re.JSON(http.StatusServiceUnavailable, map[string]string{"detail": "arXiv version metadata unavailable; retry shortly"})
@@ -245,6 +247,10 @@ func paperDetailHandler(re *core.RequestEvent, catalog paperCatalog, paperID str
 			"requested": requestedVersion, "registered": slices.Contains(versions, requestedVersion),
 			"registered_versions": versions,
 		}
+		// Use arXiv's version-specific download entrypoint. Metadata
+		// requests never retrieve or re-host these source files.
+		eprint := url.URL{Scheme: "https", Host: "arxiv.org", Path: "/e-print/" + strings.ToLower(requestedArxivID)}
+		body["arxiv_eprint"] = map[string]any{"state": "upstream_only", "url": eprint.String()}
 	}
 	return re.JSON(http.StatusOK, body)
 }

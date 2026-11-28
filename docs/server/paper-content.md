@@ -147,7 +147,8 @@ Operation-Location 指向的外站。
 ## 固定版本与失败诊断
 
 以显式 arXiv `vN` 请求元数据时，`arxiv_version_selection` 列出请求版本、登记状态及
-已知登记版本。资产的 `pdf_identity_state` 区分 `unregistered`、`unverified` 和
+已知登记版本。`arxiv_eprint` 标记为 `upstream_only`，并提供 arXiv 同版本源码地址；
+是否存在可下载的源文件由 arXiv 决定。资产的 `pdf_identity_state` 区分 `unregistered`、`unverified` 和
 `registered`。其中 `registered` 表示目录有路径、SHA-256 与正字节数；实际原件校验以
 固定 source 的读取结果为准。空摘要、零字节数或论文级 `has_md` 均不能作为固定版本已就绪的凭据。
 

@@ -401,7 +401,8 @@ func docPaperSourceRegister() {}
 // @Description the registry; a valid identifier the server does not
 // @Description host answers 404 pointing at GET /api/papers/lookup for
 // @Description metadata resolution. Explicit arXiv vN requests include
-// @Description arxiv_version_selection. Each asset includes pdf_identity_state.
+// @Description arxiv_version_selection and the upstream-only arxiv_eprint URL.
+// @Description Each asset includes pdf_identity_state.
 // @Tags        Papers
 // @Produce     json
 // @Security    BearerAuth
