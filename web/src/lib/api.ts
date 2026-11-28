@@ -389,6 +389,13 @@ export type PaperAsset = {
   lease_expires_at?: string
 }
 
+export type PaperBibliography = {
+  openalex_id: string
+  publication_year?: number
+  cited_by_count?: number
+  abstract?: string
+}
+
 export type PaperDetail = {
   paper_id: string
   status: string // pending | ready | failed | merged
@@ -398,6 +405,7 @@ export type PaperDetail = {
   paper_ref?: string
   title?: string
   authors?: string[]
+  bibliography?: PaperBibliography
   created_at?: string
   updated_at?: string
   assets: PaperAsset[]
@@ -448,6 +456,7 @@ export type PapersListItem = {
   doi?: string
   title?: string
   authors?: string[]
+  bibliography?: PaperBibliography
   status: string
   has_pdf: boolean
   has_md: boolean

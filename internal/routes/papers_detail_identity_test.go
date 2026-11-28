@@ -130,7 +130,7 @@ func dispatchDetail(t *testing.T, catalog *fakePaperCatalog, raw string) (bool, 
 	t.Helper()
 	req := httptest.NewRequest(http.MethodGet, "/api/papers/"+raw, nil)
 	rec := httptest.NewRecorder()
-	handled, err := dispatchDetailByIdentifier(newTestReqEvent(req, rec), catalog, raw, nil, nil)
+	handled, err := dispatchDetailByIdentifier(newTestReqEvent(req, rec), catalog, raw, nil, nil, nil)
 	if err != nil {
 		t.Fatalf("dispatchDetailByIdentifier(%q): %v", raw, err)
 	}

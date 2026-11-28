@@ -95,13 +95,17 @@ func RegisterPapers(
 	// corpus (ADR 0012). Constructed once and captured below so its singleflight
 	// coalesces concurrent /lookup misses for the same ref across requests.
 	corpusLoader := newCorpusMaterializer(corpus, doiResolver)
+	var bibliographyCorpus *openalexcorpus.Store
+	if contentAccessEnabled(cfg) {
+		bibliographyCorpus = corpus
+	}
 
 	// Papers list (the "converted papers" page): GET /api/papers. The
 	// bare path is registered separately — the {path...} catch-all below
 	// matches sub-paths only, so this cannot shadow stats / needs-mineru /
 	// lookup / detail.
 	se.Router.GET("/api/papers", scopeGuard(enforcer, "papers", "read", func(re *core.RequestEvent) error {
-		return papersListHandler(re, catalog)
+		return papersListHandler(re, catalog, bibliographyCorpus)
 	}))
 
 	se.Router.GET("/api/papers/{path...}", scopeGuard(enforcer, "papers", "read", func(re *core.RequestEvent) error {
@@ -139,9 +143,9 @@ func RegisterPapers(
 		// Bibliographic detail stays metadata-only; preserve upstream merged-ID
 		// resolution without resurrecting the legacy ungated content branches.
 		if strings.HasPrefix(raw, "qa_") && !strings.Contains(raw, "/") {
-			return paperDetailHandler(re, canonicalReadCatalog{catalog}, raw, "", ingester, converter)
+			return paperDetailHandler(re, canonicalReadCatalog{catalog}, raw, "", ingester, converter, bibliographyCorpus)
 		}
-		if handled, err := dispatchDetailByIdentifier(re, catalog, raw, ingester, converter); handled {
+		if handled, err := dispatchDetailByIdentifier(re, catalog, raw, ingester, converter, bibliographyCorpus); handled {
 			return err
 		}
 
@@ -304,14 +308,14 @@ func isKnownGETAction(raw string) bool {
 //
 // Returns handled=false for paths that are not identifier-shaped
 // (garbage, or an asset action) so the caller keeps its existing
-// dispatch / generic 404. Detail is metadata-only and never consults
-// OpenAlex or arxiv.org — no network round-trip on this path.
+// dispatch / generic 404. Detail uses only the registry and local corpus.
 func dispatchDetailByIdentifier(
 	re *core.RequestEvent,
 	catalog paperCatalog,
 	raw string,
 	ingester *ingest.Ingester,
 	converter *mineru.Converter,
+	corpus *openalexcorpus.Store,
 ) (handled bool, err error) {
 	if isKnownGETAction(raw) {
 		return false, nil
@@ -342,7 +346,7 @@ func dispatchDetailByIdentifier(
 			"detail": "not hosted; resolve metadata via GET /api/papers/lookup?ids=" + scheme + ":" + id,
 		})
 	}
-	return true, paperDetailHandler(re, canonicalReadCatalog{catalog}, paperID, requestedArxivID, ingester, converter)
+	return true, paperDetailHandler(re, canonicalReadCatalog{catalog}, paperID, requestedArxivID, ingester, converter, corpus)
 }
 
 // paperAssetTarget is the canonical serving identity a qa_ paper_id

@@ -114,6 +114,38 @@ function PaperDetailPage() {
               </Badge>
             </div>
 
+            {(paper.bibliography || paper.arxiv_id) && (
+              <div className="space-y-2 text-sm">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-muted-foreground">
+                  {paper.bibliography?.publication_year != null && <span>{paper.bibliography.publication_year}</span>}
+                  {paper.bibliography?.cited_by_count != null && (
+                    <span>{t('detail.citations', { count: paper.bibliography.cited_by_count })}</span>
+                  )}
+                  {paper.arxiv_id && (
+                    <a
+                      href={`https://arxiv.org/abs/${paper.arxiv_id.split('/').map(encodeURIComponent).join('/')}`}
+                      className="text-primary underline underline-offset-2"
+                    >
+                      arXiv
+                    </a>
+                  )}
+                  {paper.bibliography?.openalex_id && (
+                    <a
+                      href={`https://openalex.org/${encodeURIComponent(paper.bibliography.openalex_id)}`}
+                      className="text-primary underline underline-offset-2"
+                    >
+                      OpenAlex
+                    </a>
+                  )}
+                </div>
+                {paper.bibliography?.abstract && (
+                  <Panel title={t('detail.abstract')} icon={FileText}>
+                    <p className="leading-relaxed text-muted-foreground">{paper.bibliography.abstract}</p>
+                  </Panel>
+                )}
+              </div>
+            )}
+
             <ReaderWorkbench paperId={paper.paper_id} />
 
             <Panel title={t('acquisition.title')} icon={FileText}>

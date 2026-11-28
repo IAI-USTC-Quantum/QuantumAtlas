@@ -199,6 +199,14 @@ function PapersListPage() {
                           {paper.authors.join(', ')}
                         </p>
                       ) : null}
+                      {paper.bibliography && (
+                        <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+                          {paper.bibliography.publication_year != null && <span>{paper.bibliography.publication_year}</span>}
+                          {paper.bibliography.cited_by_count != null && (
+                            <span>{t('detail.citations', { count: paper.bibliography.cited_by_count })}</span>
+                          )}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-2.5 font-mono text-xs text-muted-foreground">
                       {paper.arxiv_id ?? '—'}

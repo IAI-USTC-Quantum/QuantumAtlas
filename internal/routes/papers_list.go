@@ -7,12 +7,14 @@ package routes
 // created_at (default) or updated_at, descending.
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/IAI-USTC-Quantum/QuantumAtlas/internal/openalexcorpus"
 	"github.com/IAI-USTC-Quantum/QuantumAtlas/internal/paperassets"
 	"github.com/IAI-USTC-Quantum/QuantumAtlas/internal/registry"
 
@@ -27,7 +29,7 @@ const (
 // papersListHandler answers GET /api/papers. The bare path is registered
 // separately from the /api/papers/{path...} catch-all (which matches only
 // sub-paths), so it cannot shadow stats / needs-mineru / lookup / detail.
-func papersListHandler(re *core.RequestEvent, catalog *registry.Store) error {
+func papersListHandler(re *core.RequestEvent, catalog *registry.Store, corpus *openalexcorpus.Store) error {
 	q := re.Request.URL.Query()
 
 	filter := registry.ListFilter{Sort: "created_at"}
@@ -110,8 +112,18 @@ func papersListHandler(re *core.RequestEvent, catalog *registry.Store) error {
 	}
 
 	out := make([]map[string]any, 0, len(items))
-	for _, it := range items {
-		out = append(out, map[string]any{
+	var bibliographies []*openalexcorpus.Bibliography
+	if corpus.Configured() && len(items) != 0 {
+		identities := make([]openalexcorpus.WorkIdentity, 0, len(items))
+		for _, it := range items {
+			identities = append(identities, openalexcorpus.WorkIdentity{
+				OpenAlexID: it.OpenAlexID, DOI: it.DOI, ArxivID: it.ArxivID,
+			})
+		}
+		bibliographies = catalogBibliographies(re.Request.Context(), corpus, identities, false)
+	}
+	for i, it := range items {
+		item := map[string]any{
 			"paper_id":    it.PaperID,
 			"arxiv_id":    it.ArxivID,
 			"doi":         it.DOI,
@@ -123,7 +135,11 @@ func papersListHandler(re *core.RequestEvent, catalog *registry.Store) error {
 			"image_count": it.ImageCount,
 			"created_at":  it.CreatedAt.UTC().Format(time.RFC3339),
 			"updated_at":  it.UpdatedAt.UTC().Format(time.RFC3339),
-		})
+		}
+		if bibliographies != nil && bibliographies[i] != nil {
+			item["bibliography"] = bibliographies[i]
+		}
+		out = append(out, item)
 	}
 	return re.JSON(http.StatusOK, map[string]any{
 		"items":    out,
@@ -131,4 +147,16 @@ func papersListHandler(re *core.RequestEvent, catalog *registry.Store) error {
 		"page":     filter.Page,
 		"per_page": filter.PerPage,
 	})
+}
+
+// Bibliography is optional. Bound the local lookup so a corpus undergoing
+// maintenance cannot take the registry list or detail endpoint down.
+func catalogBibliographies(ctx context.Context, corpus *openalexcorpus.Store, identities []openalexcorpus.WorkIdentity, abstract bool) []*openalexcorpus.Bibliography {
+	ctx, cancel := context.WithTimeout(ctx, 350*time.Millisecond)
+	defer cancel()
+	bibliographies, err := corpus.Bibliographies(ctx, identities, abstract)
+	if err != nil {
+		return nil
+	}
+	return bibliographies
 }

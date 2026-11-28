@@ -178,6 +178,8 @@ jobs:
         run: uv run --locked --script .github/scripts/build_docs.py
       - name: First clean web build
         working-directory: web
+        env:
+          VITE_READER_API: mock
         run: npm run build
       - name: Install Chromium for isolated UI tests
         working-directory: web
@@ -187,12 +189,24 @@ jobs:
       - name: Browser math previews (mock APIs, loopback only)
         working-directory: web
         run: npm run test:browser
+      - name: Build live UI for the release artifact
+        working-directory: web
+        env:
+          VITE_READER_API: live
+        run: npm run build
+      - name: Browser catalog with the live API client
+        working-directory: web
+        env:
+          VITE_READER_API: live
+        run: npm run test:browser -- tests/browser/catalog-live.spec.ts
       - name: Preserve entire first output tree
         run: cp -a web/dist build/ui-first
       - name: Second clean Sphinx build (both sites, no doctree reuse)
         run: uv run --locked --script .github/scripts/build_docs.py
       - name: Second clean web build
         working-directory: web
+        env:
+          VITE_READER_API: live
         run: npm run build
       - name: Compare all files including Sphinx timestamps, hidden files and removals
         run: |

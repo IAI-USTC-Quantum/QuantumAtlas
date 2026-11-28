@@ -245,6 +245,9 @@
     "detail": {
       "back": "Back to search",
       "eyebrow": "Paper",
+      "abstract": "Abstract",
+      "citations_one": "{{count}} citation",
+      "citations_other": "{{count}} citations",
       "status": {
         "pending": "pending",
         "ready": "ready",

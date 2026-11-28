@@ -42,6 +42,7 @@ type ListItem struct {
 	PaperID    string
 	ArxivID    string
 	DOI        string
+	OpenAlexID string
 	Title      string
 	Authors    []string
 	Status     string
@@ -121,7 +122,7 @@ func (s *Store) ListPapers(ctx context.Context, f ListFilter) (items []ListItem,
 	offset := (page - 1) * perPage
 	args = append(args, perPage, offset)
 	query := fmt.Sprintf(`
-		SELECT p.paper_id, p.arxiv_id, p.doi, p.title, p.authors, p.status,
+		SELECT p.paper_id, p.arxiv_id, p.doi, p.openalex_id, p.title, p.authors, p.status,
 		       coalesce(a.pdf_path <> '', false), a.mineru_md_path IS NOT NULL,
 		       coalesce(a.image_count, 0), p.created_at, p.updated_at
 		%s
@@ -135,16 +136,17 @@ func (s *Store) ListPapers(ctx context.Context, f ListFilter) (items []ListItem,
 	items = []ListItem{}
 	for rows.Next() {
 		var (
-			it         ListItem
-			arxiv, doi *string
-			title      *string
+			it                   ListItem
+			arxiv, doi, openAlex *string
+			title                *string
 		)
-		if err := rows.Scan(&it.PaperID, &arxiv, &doi, &title, &it.Authors, &it.Status,
+		if err := rows.Scan(&it.PaperID, &arxiv, &doi, &openAlex, &title, &it.Authors, &it.Status,
 			&it.HasPDF, &it.HasMD, &it.ImageCount, &it.CreatedAt, &it.UpdatedAt); err != nil {
 			return nil, 0, catalogUnavailable("registry: scan paper list row", err)
 		}
 		it.ArxivID = deref(arxiv)
 		it.DOI = deref(doi)
+		it.OpenAlexID = deref(openAlex)
 		it.Title = deref(title)
 		items = append(items, it)
 	}

@@ -243,6 +243,8 @@
       "queueEta": "≈{{eta}}"
     },
     "detail": {
+      "abstract": "摘要",
+      "citations_other": "{{count}} 次引用",
       "back": "返回搜索",
       "eyebrow": "论文",
       "status": {

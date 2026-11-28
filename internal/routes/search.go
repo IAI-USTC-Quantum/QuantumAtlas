@@ -28,6 +28,7 @@ import (
 
 	"github.com/IAI-USTC-Quantum/QuantumAtlas/internal/ingest"
 	"github.com/IAI-USTC-Quantum/QuantumAtlas/internal/mineru"
+	"github.com/IAI-USTC-Quantum/QuantumAtlas/internal/openalexcorpus"
 	"github.com/IAI-USTC-Quantum/QuantumAtlas/internal/registry"
 	"github.com/IAI-USTC-Quantum/QuantumAtlas/internal/search"
 
@@ -174,7 +175,7 @@ func rejectEmptySearchEntry(re *core.RequestEvent, entry search.SearchEntry) boo
 // paths, and via dispatchDetailByIdentifier for arXiv-id / DOI paths):
 // the registry paper — status, identities, and its assets. catalog is
 // the paperCatalog seam so tests can drive this without PostgreSQL.
-func paperDetailHandler(re *core.RequestEvent, catalog paperCatalog, paperID, requestedArxivID string, ingester *ingest.Ingester, converter *mineru.Converter) error {
+func paperDetailHandler(re *core.RequestEvent, catalog paperCatalog, paperID, requestedArxivID string, ingester *ingest.Ingester, converter *mineru.Converter, corpus *openalexcorpus.Store) error {
 	ctx := re.Request.Context()
 	detail, found, err := catalog.GetWithAssets(ctx, paperID)
 	if err != nil {
@@ -237,6 +238,12 @@ func paperDetailHandler(re *core.RequestEvent, catalog paperCatalog, paperID, re
 		"updated_at":  p.UpdatedAt.UTC().Format(time.RFC3339),
 		"assets":      assets,
 		"acquisition": paperAcquisition(ctx, p, detail.Assets, ingester, converter),
+	}
+	if corpus.Configured() {
+		identities := []openalexcorpus.WorkIdentity{{OpenAlexID: p.OpenAlexID, DOI: p.DOI, ArxivID: p.ArxivID}}
+		if matches := catalogBibliographies(ctx, corpus, identities, true); len(matches) != 0 && matches[0] != nil {
+			body["bibliography"] = matches[0]
+		}
 	}
 	if requestedVersion := registry.ArxivVersionOf(requestedArxivID); requestedVersion > 0 {
 		versions, err := registeredArxivVersions(ctx, catalog, detail, requestedVersion)
