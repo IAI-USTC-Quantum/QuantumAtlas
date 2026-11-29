@@ -2,8 +2,8 @@
 //
 // Modelled on GitHub's fine-grained Personal Access Tokens (the new
 // kind, not the legacy "classic" ones): a PAT carries an explicit
-// allow-list of scopes; an empty list means "this token can call
-// nothing"; there is no implicit master-grant. Sessions tokens (the
+// allow-list of scopes; an empty list grants no scoped permissions.
+// There is no implicit master-grant. Session tokens (the
 // PocketBase user JWT issued by browser OAuth and held by the SPA
 // in pb.authStore) keep their full permissions and bypass scope
 // checks entirely — what the user can do in the SPA, anything
@@ -48,6 +48,7 @@ const (
 	ScopePluginsWrite  = "plugins:write"  // enable / disable plugins (implies plugins:read)
 	ScopeCommentsRead  = "comments:read"  // GET /api/papers/{id}/discussions + /api/discussions/... (block comments, plan §12.2)
 	ScopeCommentsWrite = "comments:write" // POST/PATCH discussions, replies, status, body edits (implies comments:read; plan §12.2)
+	ScopePursuitRead   = "pursuit:read"   // Read Pursuit APIs through its gateway.
 
 	// ScopeMaster is the wildcard internal-only scope assigned to
 	// PocketBase session tokens (browser users). Never accepted as
@@ -67,11 +68,12 @@ var ScopeDescription = map[string]string{
 	ScopePluginsWrite:  "Enable or disable configured plugins (includes read)",
 	ScopeCommentsRead:  "Read block-level comments and discussions",
 	ScopeCommentsWrite: "Create discussions, replies, edit own bodies and change statuses (includes read)",
+	ScopePursuitRead:   "Read Pursuit APIs",
 }
 
 // AllScopes is the canonical vocabulary surfaced to clients. Keep it
 // in the order you want users to see in the SPA (most common first).
-var AllScopes = []string{ScopePapersRead, ScopePapersWrite, ScopeCommentsRead, ScopeCommentsWrite, ScopePluginsRead, ScopePluginsWrite}
+var AllScopes = []string{ScopePapersRead, ScopePapersWrite, ScopeCommentsRead, ScopeCommentsWrite, ScopePluginsRead, ScopePluginsWrite, ScopePursuitRead}
 
 // casbinModel is the in-memory casbin model. Each scope acts as its
 // own subject — the matcher just checks (scope, obj, act) equality
@@ -105,6 +107,7 @@ var scopePolicies = [][3]string{
 	{ScopeCommentsRead, "comments", "read"},
 	{ScopeCommentsWrite, "comments", "read"}, // write implies read
 	{ScopeCommentsWrite, "comments", "write"},
+	{ScopePursuitRead, "pursuit", "read"},
 }
 
 // NewEnforcer constructs a fresh in-memory casbin enforcer pre-loaded

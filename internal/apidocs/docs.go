@@ -5381,6 +5381,49 @@ const docTemplate = `{
                 }
             }
         },
+        "/api/pat/whoami": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Returns the bound user's ID and display name, credential scopes, UTC expiration (RFC 3339), and source (pat or session).\nAny valid user PAT can inspect itself, including PATs with no scopes. Sessions report the implicit wildcard scope.\nPolling this endpoint does not update PAT last_used_at.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "PAT"
+                ],
+                "summary": "Inspect the current credential",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/routes.patWhoamiResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "missing or invalid credential",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "system PAT has no user identity",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/pat/{id}": {
             "delete": {
                 "security": [
@@ -6813,6 +6856,34 @@ const docTemplate = `{
                     "items": {
                         "type": "string"
                     }
+                }
+            }
+        },
+        "routes.patWhoamiResponse": {
+            "type": "object",
+            "properties": {
+                "expires_at": {
+                    "description": "RFC 3339, UTC",
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "scopes": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "source": {
+                    "type": "string",
+                    "enum": [
+                        "pat",
+                        "session"
+                    ]
                 }
             }
         }

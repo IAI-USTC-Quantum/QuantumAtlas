@@ -175,6 +175,25 @@ definitions:
           type: string
         type: array
     type: object
+  routes.patWhoamiResponse:
+    properties:
+      expires_at:
+        description: RFC 3339, UTC
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      scopes:
+        items:
+          type: string
+        type: array
+      source:
+        enum:
+        - pat
+        - session
+        type: string
+    type: object
 info:
   contact:
     name: QuantumAtlas
@@ -4103,6 +4122,36 @@ paths:
             additionalProperties: true
             type: object
       summary: PAT scopes
+      tags:
+      - PAT
+  /api/pat/whoami:
+    get:
+      description: |-
+        Returns the bound user's ID and display name, credential scopes, UTC expiration (RFC 3339), and source (pat or session).
+        Any valid user PAT can inspect itself, including PATs with no scopes. Sessions report the implicit wildcard scope.
+        Polling this endpoint does not update PAT last_used_at.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/routes.patWhoamiResponse'
+        "401":
+          description: missing or invalid credential
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: system PAT has no user identity
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Inspect the current credential
       tags:
       - PAT
   /api/rag/evidence:

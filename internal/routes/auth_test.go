@@ -27,13 +27,13 @@ func makeRE(authHeader string) *core.RequestEvent {
 }
 
 func TestIsAuthorized_NoAuthRejected(t *testing.T) {
-	if isAuthorized(makeRE("")) {
+	if isAuthorized(makeRE(""), true) {
 		t.Fatal("expected rejection with no Authorization header")
 	}
-	if isAuthorized(makeRE("Bearer something")) {
+	if isAuthorized(makeRE("Bearer something"), true) {
 		t.Fatal("expected rejection when re.Auth is nil even with a bearer")
 	}
-	if isAuthorized(makeRE("Basic abcdef==")) {
+	if isAuthorized(makeRE("Basic abcdef=="), true) {
 		t.Fatal("expected rejection of non-bearer scheme")
 	}
 }
@@ -181,7 +181,7 @@ func TestSystemPAT_IntegrationViaIsAuthorized(t *testing.T) {
 
 	t.Run("matching bearer authenticates as system", func(t *testing.T) {
 		re := makeRE("Bearer " + plaintext)
-		if !isAuthorized(re) {
+		if !isAuthorized(re, true) {
 			t.Fatal("isAuthorized rejected matching system PAT")
 		}
 		if got, _ := re.Get(authSourceKey).(string); got != authSourceSystemPAT {
@@ -198,7 +198,7 @@ func TestSystemPAT_IntegrationViaIsAuthorized(t *testing.T) {
 
 	t.Run("wrong bearer falls through (no user PAT, no session → 401)", func(t *testing.T) {
 		re := makeRE("Bearer not-the-system-pat-and-not-qat-prefixed")
-		if isAuthorized(re) {
+		if isAuthorized(re, true) {
 			t.Fatal("isAuthorized should not accept a bearer that matches neither system nor user PAT")
 		}
 	})
@@ -217,7 +217,7 @@ func TestSystemPAT_UseNilDisables(t *testing.T) {
 	t.Cleanup(func() { UseSystemPAT(nil) })
 
 	re := makeRE("Bearer would-have-matched-if-not-cleared-xyz")
-	if isAuthorized(re) {
+	if isAuthorized(re, true) {
 		t.Fatal("isAuthorized authenticated even after UseSystemPAT(nil) cleared the matcher")
 	}
 }

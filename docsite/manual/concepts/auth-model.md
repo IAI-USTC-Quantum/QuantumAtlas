@@ -12,7 +12,7 @@ QuantumAtlas 的鉴权回答两个问题：
 | 载体 | 谁能拥有 | 寿命 | 怎么获得 | 隐式 scope |
 |---|---|---|---|---|
 | **PocketBase session** | 浏览器登录用户 | 默认 14 天，自动续期 | GitHub OAuth 登录后，浏览器自动持有（`pb.authStore`，不需要复制） | `*`（全权限）|
-| **PAT (Personal Access Token)** | 任何登录用户 | 1–365 天 | 在 `/pat` 页面创建 | 显式 opt-in，**默认空集 = 不能写**|
+| **PAT (Personal Access Token)** | 任何登录用户 | 1–365 天 | 在 `/pat` 页面创建 | 显式 opt-in，**默认空集 = 无业务权限**|
 | **System PAT**（可选，运维兜底）| ops（写 `.env` 的人）| 永不过期，rotation = 改 env+restart | 在 server 的 `.env` 写 `QATLAS_SYSTEM_PAT=<plaintext>` | 默认 `*`，可通过 `QATLAS_SYSTEM_PAT_SCOPES` 限缩 |
 | **匿名** | 任何人 | — | 不带 `Authorization` 头 | 仅 health / meta 等无数据端点 |
 
@@ -102,13 +102,14 @@ PAT 携带一组显式 scope（GitHub fine-grained PAT 同款设计）。当前�
 | `plugins:write` | `POST /api/v1/plugins/{id}/enable` `POST /api/v1/plugins/{id}/disable`（隐式含 `plugins:read`）|
 | `theorems:read` | `GET /api/theorems/list` `GET /api/theorems/families` `GET /api/theorems/stats` `GET /api/theorems/theorem/{fqn}` `GET /api/theorems/theorem-source/{fqn}` `GET /api/theorems/sync/status` |
 | `theorems:write` | `POST /api/theorems/sync/pull`（服务端 git fast-forward + 缓存 reload；隐式含 `theorems:read`）|
+| `pursuit:read` | 供 Pursuit 网关授权只读 API 使用 |
 
 **Scope 是编译时静态的**——加新 scope 需要改代码 + 重新部署。完整词表在 `internal/pat/scopes.go`。
 
-```{admonition} PAT 默认空集 = 什么都调不了
+```{admonition} PAT 默认空集 = 无业务权限
 :class: warning
 
-创建 PAT 时**至少要勾一个 scope**，否则该 PAT 调任何端点（读或写）都是 403。知识库**不再匿名可读**——浏览页面、搜索、查图谱都需要 session token，或带相应 `*:read` scope 的 PAT。仅 health / server-info / 安装脚本 / SPA 外壳 这几个无数据端点保持公开。
+空 scope 的 PAT 仍可通过 `GET /api/pat/whoami` 自检。访问任何需要业务 scope 的端点都会返回 403。知识库**不再匿名可读**——浏览页面、搜索、查图谱都需要 session token，或带相应 `*:read` scope 的 PAT。仅 health / server-info / 安装脚本 / SPA 外壳 这几个无数据端点保持公开。
 ```
 
 ## 端点的三种门禁
@@ -118,10 +119,13 @@ PAT 携带一组显式 scope（GitHub fine-grained PAT 同款设计）。当前�
 ```{mermaid}
 flowchart TD
     REQ[HTTP 请求] --> AG{authGuard}
-    AG -->|无 Auth header| R401[401 未鉴权]
-    AG -->|有效 PAT 或 session| ID{auth source?}
-    ID -->|session| SG{sessionGuard 检查}
-    ID -->|PAT| SCG{scopeGuard 检查}
+    AG -->|凭据缺失或无效| R401[401 未鉴权]
+    AG -->|有效凭据| ID{端点要求}
+    ID -->|浏览器会话| SG{sessionGuard 检查}
+    ID -->|业务权限| SCG{scopeGuard 检查}
+    ID -->|凭据自检| USER{绑定用户身份}
+    USER -->|用户 PAT 或 session| H
+    USER -->|system PAT| R403U[403：无用户身份]
     SG -->|是 session| H[handler ✓]
     SG -->|是 PAT| R403S[403：PAT 管理需 session]
     SCG -->|scope 覆盖| H
@@ -129,8 +133,8 @@ flowchart TD
 ```
 
 - **`authGuard`** — 只要有效凭据就放行；少数无数据公开端点（health / server-info / 安装脚本 / SPA）不挂这层。
-- **`scopeGuard(obj, act)`** — 在 `authGuard` 之上再检查 PAT 是否包含覆盖 `(obj, act)` 的 scope。**session 自动 bypass**（它有隐式 `*`）。所有读口（`*:read`）和写口（`*:write`）都挂这层。
-- **`sessionGuard`** — 比 `authGuard` 更严，**显式拒绝 PAT auth**。只用在 `/api/pat` 自己（PAT 管理只能浏览器做）—— 防止 leaked PAT 自我复制。
+- **`scopeGuard(obj, act)`** — 在 `authGuard` 之上再检查 PAT 是否包含覆盖 `(obj, act)` 的 scope。**session 自动 bypass**（它有隐式 `*`）。业务读写端点挂这层；凭据自检只验证调用者身份。
+- **`sessionGuard`** — 比 `authGuard` 更严，**显式拒绝 PAT auth**。用于 PAT 管理、`/api/me`、管理后台等浏览器会话端点。
 
 ## 哪些端点要鉴权
 
@@ -143,10 +147,17 @@ flowchart TD
 | 论文 markdown 下载 (`GET /api/papers/{id}/markdown`、`/markdown/status`) | `authGuard + papers:read`（**仅 `QATLAS_PAPER_ACCESS_ENABLED=true` 时注册**）|
 | Health / Meta (`/api/health`、`/api/server/info`、`/api/pat/scopes`、`/install-qatlasd.sh`、`/swagger/*`、SPA `/{path...}`) | **公开**（无数据 / bootstrap / 外壳）|
 | 论文上传 / mineru 相关 | `authGuard + papers:write` |
+| **凭据自检** (`GET /api/pat/whoami`) | 用户 PAT 或 PocketBase session。无有效凭据返回 401，system PAT 返回 403 |
 | **PAT 管理** (`/api/pat`) | `sessionGuard`（拒 PAT）|
 | **用户管理** (`GET /api/admin/users`、`PATCH /api/admin/users/{id}`) | `userAdminGuard`（session + is_admin / is_superadmin，拒 PAT）|
 
 设计原则：**凡是返回语料数据的端点（读和写）都要鉴权**；只有"无数据"的探活 / 版本 / 安装脚本 / 文档 / SPA 外壳保持公开。知识库不再匿名可读。论文 PDF / Markdown 字节在 quantum-atlas.ai 等公开实例上**默认不通过 HTTP API 对外分发**（`QATLAS_PAPER_ACCESS_ENABLED=false`）——客户端只能查询元数据（OpenAlex 同步进来的内容）与论文具备何种资产的开关位（`stats` / `needs-mineru`）。Self-hosted 部署可在受控范围内打开该开关，启用后 `papers:read` 同时覆盖 `GET /api/papers/{id}/markdown` 类端点，详见 [License & Attribution · 论文访问开关](../about/license-and-attribution.md#论文访问开关-self-hosted)。
+
+`GET /api/pat/whoami` 无需参数，只返回用户 `id`、显示名 `name`、凭据
+`scopes`、UTC RFC 3339 格式的 `expires_at`（PAT 的过期时间或 JWT 的 `exp`）和
+`source`（`pat` 或 `session`）。空 scope 返回 `[]`，session 返回 `["*"]`。
+自检不会更新 `last_used_at`。Pursuit 网关可用 `source` 识别用户 PAT，再检查其
+是否显式持有 `pursuit:read`。
 
 ## 怎么实操
 
@@ -218,7 +229,7 @@ QATLAS_SYSTEM_PAT_SCOPES=*    # 可选，默认 *
 | 怎么创建 | 浏览器 OAuth 登录后到 `/pat` | 运维直接挑随机串写进 .env / Environment= |
 | 寿命 | 1–365 天，强制过期 | 无过期；rotation = 改 env + restart |
 | 数量 | 每个 user 可建多个 | **全局只有一个** |
-| 默认 scope | 空集 = 不能写 | `*` (master)；可在 env 里覆盖 |
+| 默认 scope | 空集 = 无业务权限 | `*` (master)；可在 env 里覆盖 |
 | 能不能用 `*` | ❌ `pat mint` 拒绝 | ✅ 是默认值 |
 | 能不能调 `/api/pat` 管 user PAT | ❌ sessionGuard 拒绝 | ❌ 同样被 sessionGuard 拒绝（防 leaked token 自我复制） |
 | pb_data 不在时还能用 | ❌ | ✅ 这是设计目的 |
