@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/user"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -88,58 +89,50 @@ WantedBy=default.target
 	}
 }
 
-// TestRenderSystemdUnitSystemMode mirrors the user-mode snapshot for
-// system mode: expects User= line + WantedBy=multi-user.target.
+// TestRenderSystemdUnitSystemMode verifies the Linux system-mode sandbox.
 func TestRenderSystemdUnitSystemMode(t *testing.T) {
-	home, configPath := fakeHomeForTest(t)
+	if runtime.GOOS != "linux" {
+		t.Skip("systemd system mode is Linux-specific")
+	}
+	_, configPath := fakeHomeForTest(t)
 	t.Setenv("SUDO_USER", "deployer")
 
 	cfg, err := buildServiceConfig(serviceInstallOpts{
 		Name:       "qatlasd",
 		Mode:       "system",
 		ConfigPath: configPath,
-		Bind:       "0.0.0.0:4200",
+		Bind:       "127.0.0.1:4200",
 	})
 	if err != nil {
 		t.Fatalf("buildServiceConfig: %v", err)
 	}
-
 	got, err := renderSystemdUnit(cfg, "/usr/local/bin/qatlasd")
 	if err != nil {
 		t.Fatalf("renderSystemdUnit: %v", err)
 	}
-
-	want := `[Unit]
-Description=QuantumAtlas server (Go + PocketBase)
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-Type=simple
-User=deployer
-WorkingDirectory=` + filepath.Join(home, ".qatlas") + `
-ExecStart=/usr/local/bin/qatlasd "--config" "` + configPath + `" "serve" "--http=0.0.0.0:4200"
-Restart=on-failure
-RestartSec=5
-KillSignal=SIGINT
-TimeoutStopSec=15
-
-# systemd sandboxing — defense-in-depth hardening; see systemd.exec(5).
-# ReadWritePaths must cover every directory the server writes to
-# (pb_data_dir, data_dir, the wiki checkout, and the config file's dir).
-NoNewPrivileges=true
-PrivateTmp=true
-ProtectSystem=full
-ProtectHome=no
-ReadWritePaths=` + filepath.Join(home, ".qatlas") + ` ` + filepath.Join(home, ".local/share/qatlasd") + `
-LockPersonality=true
-RestrictRealtime=true
-
-[Install]
-WantedBy=multi-user.target
-`
-	if got != want {
-		t.Errorf("system-mode unit mismatch.\n--- got ---\n%s\n--- want ---\n%s", got, want)
+	for _, line := range []string{
+		"DynamicUser=yes",
+		"StateDirectory=qatlasd",
+		"StateDirectoryMode=0700",
+		"CacheDirectory=qatlasd",
+		"Environment=XDG_CACHE_HOME=%C",
+		"LoadCredential=\"config.yaml:" + configPath + "\"",
+		"WorkingDirectory=%S/qatlasd",
+		"Environment=XDG_DATA_HOME=%S",
+		"Environment=XDG_STATE_HOME=%S",
+		"ExecStart=/usr/local/bin/qatlasd \"--config\" \"%d/config.yaml\" \"serve\" \"--http=127.0.0.1:4200\"",
+		"ProtectSystem=strict",
+		"ProtectHome=true",
+		"PrivateTmp=true",
+		"NoNewPrivileges=true",
+		"WantedBy=multi-user.target",
+	} {
+		if !strings.Contains(got, "\n"+line+"\n") {
+			t.Errorf("system-mode unit is missing %q:\n%s", line, got)
+		}
+	}
+	if strings.Contains(got, "\nUser=deployer") || strings.Contains(got, "\nReadWritePaths=") {
+		t.Fatalf("system-mode unit grants privileges to the deployment account:\n%s", got)
 	}
 }
 

@@ -20,7 +20,7 @@ func callPapersList(t *testing.T, catalog *registry.Store, rawQuery string) (*ht
 	re := &core.RequestEvent{}
 	re.Request = req
 	re.Response = rec
-	if err := papersListHandler(re, catalog); err != nil {
+	if err := papersListHandler(re, catalog, nil); err != nil {
 		t.Fatalf("papersListHandler: %v", err)
 	}
 	var body map[string]any

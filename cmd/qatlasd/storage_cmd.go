@@ -94,6 +94,7 @@ to prune when assets live as plain files.`,
 	}
 	root.AddCommand(newStoragePruneCmd())
 	root.AddCommand(newStorageMigrateLayoutCmd())
+	root.AddCommand(newStorageReconcileCmd())
 	return root
 }
 

@@ -34,6 +34,8 @@ import (
 // 200-ref batch cap).
 const maxStatusBatchIDs = 200
 
+const versionNotHostedCode = "version_not_hosted"
+
 // paperStatusEntry is one row of the batch response.
 type paperStatusEntry struct {
 	RequestedID string `json:"requested_id"`
@@ -44,6 +46,7 @@ type paperStatusEntry struct {
 	Phase       string `json:"phase"`
 	State       string `json:"state"`
 	Error       string `json:"error"`
+	Code        string `json:"code,omitempty"`
 }
 
 // paperStatusBatchHandler answers GET /api/papers/status/batch?ids=...

@@ -176,6 +176,7 @@ function PapersListPage() {
                   <th className="px-4 py-2.5 font-medium">{t('list.cols.title')}</th>
                   <th className="px-4 py-2.5 font-medium">{t('list.cols.arxiv')}</th>
                   <th className="px-4 py-2.5 font-medium">{t('list.cols.status')}</th>
+                  <th className="px-4 py-2.5 font-medium">{t('list.cols.pdf')}</th>
                   <th className="px-4 py-2.5 font-medium">{t('list.cols.converted')}</th>
                   <th className="px-4 py-2.5 font-medium">{t('list.cols.images')}</th>
                   <th className="px-4 py-2.5 font-medium">{t('list.cols.createdAt')}</th>
@@ -193,6 +194,19 @@ function PapersListPage() {
                       >
                         {paper.title || t('untitled')}
                       </Link>
+                      {paper.authors?.length ? (
+                        <p className="mt-1 truncate text-xs text-muted-foreground">
+                          {paper.authors.join(', ')}
+                        </p>
+                      ) : null}
+                      {paper.bibliography && (
+                        <div className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+                          {paper.bibliography.publication_year != null && <span>{paper.bibliography.publication_year}</span>}
+                          {paper.bibliography.cited_by_count != null && (
+                            <span>{t('detail.citations', { count: paper.bibliography.cited_by_count })}</span>
+                          )}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-2.5 font-mono text-xs text-muted-foreground">
                       {paper.arxiv_id ?? '—'}
@@ -207,6 +221,16 @@ function PapersListPage() {
                           defaultValue: paper.status,
                         })}
                       </Badge>
+                    </td>
+                    <td className="px-4 py-2.5">
+                      {paper.has_pdf ? (
+                        <>
+                          <Check className="size-4 text-primary" aria-hidden="true" />
+                          <span className="sr-only">{t('list.pdfRegistered')}</span>
+                        </>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
                     </td>
                     <td className="px-4 py-2.5">
                       {paper.has_md ? (

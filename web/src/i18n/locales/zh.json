@@ -85,7 +85,24 @@
       "copy": "该路由不属于当前工作区。"
     }
   },
+    "landing": {
+      "navigation": "公开导航",
+      "headline": "从原始文献追溯量子计算研究",
+      "description": "QuantumAtlas 是一个量子计算研究工作区。你可以检索论文、比较版本，并对照原始材料核验研究结论。",
+      "signIn": "登录",
+      "docs": "项目文档",
+      "contributeTitle": "通过命令行参与贡献",
+      "contributeDescription": "登记论文，提交原始文件或转换后的 Markdown，帮助其他研究者复核材料。",
+      "contributionGuide": "查看贡献指南"
+    },
   "home": {
+      "coverage": {
+        "title": "目录资产覆盖率",
+        "pdf": "已登记 PDF 的论文",
+        "markdown": "已登记 Markdown 的论文",
+        "queue": "可领取转换的版本数",
+        "contribute": "使用 MinerU 帮助转换论文"
+      },
     "eyebrow": "论文注册库",
     "title": "QuantumAtlas",
     "subtitle": "收集量子计算论文，跨数据源检索，并跟踪其入库生命周期。",
@@ -226,6 +243,8 @@
       "queueEta": "≈{{eta}}"
     },
     "detail": {
+      "abstract": "摘要",
+      "citations_other": "{{count}} 次引用",
       "back": "返回搜索",
       "eyebrow": "论文",
       "status": {
@@ -251,6 +270,7 @@
       "paperRef": "论文引用"
     },
     "list": {
+      "pdfRegistered": "已登记 PDF",
       "eyebrow": "论文注册库",
       "title": "论文",
       "subtitle": "已注册论文及其转换状态。「仅看已转换」筛选出 PDF 已转换为 Markdown 的论文。",
@@ -262,6 +282,7 @@
       "searchPlaceholder": "按标题筛选…",
       "apply": "筛选",
       "cols": {
+        "pdf": "PDF",
         "title": "标题",
         "arxiv": "arXiv",
         "status": "状态",

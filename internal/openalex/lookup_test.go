@@ -2,6 +2,7 @@ package openalex
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -645,4 +646,50 @@ func (c *fakeClock) advance(d time.Duration) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.t = c.t.Add(d)
+}
+
+func TestResolverPrefersIndexedLocalDOI(t *testing.T) {
+	var requests atomic.Int32
+	server := stubOpenAlex(t, func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		http.NotFound(w, r)
+	})
+	resolver := New(Config{
+		BaseURL: server.URL + "/works/doi:",
+		Mailto:  "tests@example.org",
+		LocalDOI: func(_ context.Context, doi string) (json.RawMessage, bool, error) {
+			if doi != "10.1234/local" {
+				return nil, false, nil
+			}
+			return json.RawMessage(`{"title":"Indexed paper","locations":[{"landing_page_url":"https://arxiv.org/abs/2501.00001"}]}`), true, nil
+		},
+	})
+	result, err := resolver.ResolveDOI(t.Context(), "10.1234/LOCAL")
+	if err != nil || result.ArxivID != "2501.00001" || requests.Load() != 0 {
+		t.Fatalf("local resolution: %+v, %v, %d remote requests", result, err, requests.Load())
+	}
+	metadata, err := resolver.LookupMetadata(t.Context(), "10.1234/local")
+	if err != nil || metadata.Title != "Indexed paper" || requests.Load() != 0 {
+		t.Fatalf("local metadata: %+v, %v, %d remote requests", metadata, err, requests.Load())
+	}
+	if _, err := resolver.ResolveDOI(t.Context(), "10.1234/missing"); !errors.Is(err, ErrDOINotFound) || requests.Load() != 1 {
+		t.Fatalf("remote fallback requests=%d, error=%v", requests.Load(), err)
+	}
+}
+
+func TestResolverLocalOnlyNeedsNoRemoteContact(t *testing.T) {
+	resolver := New(Config{
+		LocalDOI: func(context.Context, string) (json.RawMessage, bool, error) {
+			return nil, false, nil
+		},
+	})
+	if !resolver.Enabled() || resolver.RemoteEnabled() {
+		t.Fatal("local-only resolver has incorrect capability flags")
+	}
+	if _, err := resolver.LookupMetadata(t.Context(), "10.1234/missing"); !errors.Is(err, ErrDOINotFound) {
+		t.Fatalf("local miss: %v", err)
+	}
+	if _, _, err := resolver.FetchWorkRecord(t.Context(), "doi", "10.1234/missing"); !errors.Is(err, ErrNotConfigured) {
+		t.Fatalf("unconfigured remote fetch: %v", err)
+	}
 }

@@ -85,7 +85,24 @@
       "copy": "This route is not part of the web workspace."
     }
   },
+    "landing": {
+      "navigation": "Public navigation",
+      "headline": "Trace quantum computing research to its sources",
+      "description": "QuantumAtlas is a research workspace for finding quantum computing papers, comparing versions, and checking claims against their original sources.",
+      "signIn": "Sign in",
+      "docs": "Documentation",
+      "contributeTitle": "Contribute with the CLI",
+      "contributeDescription": "Register a paper, submit source files or converted Markdown, and help other researchers verify the material.",
+      "contributionGuide": "Read the contribution guide"
+    },
   "home": {
+      "coverage": {
+        "title": "Catalog coverage",
+        "pdf": "Papers with registered PDF",
+        "markdown": "Papers with registered Markdown",
+        "queue": "Versions available for conversion",
+        "contribute": "Help convert papers with MinerU"
+      },
     "eyebrow": "Paper registry",
     "title": "QuantumAtlas",
     "subtitle": "Collect quantum-computing papers, search them across providers, and track their ingestion lifecycle.",
@@ -228,6 +245,9 @@
     "detail": {
       "back": "Back to search",
       "eyebrow": "Paper",
+      "abstract": "Abstract",
+      "citations_one": "{{count}} citation",
+      "citations_other": "{{count}} citations",
       "status": {
         "pending": "pending",
         "ready": "ready",
@@ -251,6 +271,7 @@
       "paperRef": "Paper ref"
     },
     "list": {
+      "pdfRegistered": "PDF registered",
       "eyebrow": "Paper registry",
       "title": "Papers",
       "subtitle": "Registered papers and their conversion state. The converted-only filter shows papers whose PDF has been processed into markdown.",
@@ -262,6 +283,7 @@
       "searchPlaceholder": "Filter by title…",
       "apply": "Apply",
       "cols": {
+        "pdf": "PDF",
         "title": "Title",
         "arxiv": "arXiv",
         "status": "Status",

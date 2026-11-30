@@ -17,7 +17,8 @@ import (
 // or inference. Old output presence and process Done are never ready evidence.
 func frozenPaperStatus(ctx context.Context, catalog contentCatalog, store objstore.Store, converter *mineru.Converter, requested string) paperStatusEntry {
 	e := paperStatusEntry{RequestedID: requested, State: "none"}
-	rp, status, detail := resolveCanonicalPaper(ctx, catalog, normalizeIDForDispatch(requested))
+	requestedID := normalizeIDForDispatch(requested)
+	rp, status, detail := resolveCanonicalPaper(ctx, catalog, requestedID)
 	if status != 0 {
 		e.Error = detail
 		return e
@@ -38,7 +39,7 @@ func frozenPaperStatus(ctx context.Context, catalog contentCatalog, store objsto
 		e.Error = "not found"
 		return e
 	}
-	src, selectedAsset, found, err := selectStatusPDF(ctx, catalog, d, requested)
+	src, selectedAsset, found, err := selectStatusPDF(ctx, catalog, d, requestedID)
 	if err != nil {
 		e.Error = statusErrText(err)
 		return e
@@ -93,6 +94,28 @@ func frozenPaperStatus(ctx context.Context, catalog contentCatalog, store objsto
 			return e
 		}
 		e.PdfReady = exists && (a.PDFSize <= 0 || info.Size == a.PDFSize)
+		if exists && !e.PdfReady {
+			e.Error = "registered PDF size does not match storage"
+			return e
+		}
+	}
+	if !e.PdfReady && registry.ArxivVersionOf(requestedID) > 0 {
+		if selectedAsset == nil {
+			_, _, exists, err := paperassets.LocateAssetByID(ctx, store, "pdf", requestedID)
+			if err != nil {
+				e.State, e.Error = "unavailable", "asset storage unavailable; retry shortly"
+				return e
+			}
+			if exists {
+				e.PdfReady = true
+				return e
+			}
+		}
+		if job, found := lookupContentPDFFetch(ctx, catalog, converter, rp, requestedID, ""); found && job != nil && job.State != mineru.JobStateDone {
+			e.State, e.Phase, e.Error = string(job.State), string(job.Phase), errString(job.Err)
+			return e
+		}
+		e.Code, e.Error = versionNotHostedCode, "the requested arXiv version is not hosted"
 	}
 	return e
 }

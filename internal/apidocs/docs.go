@@ -2251,7 +2251,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Counts of PDFs, markdown, JSON and mineru-pending papers from\nthe S3 paper index. Returns {available:false} when no S3\nbackend is configured.",
+                "description": "Registry counts grouped by lifecycle state. When paper access\nis enabled, coverage includes registered PDFs and Markdown and\nthe eligible MinerU queue. Returns {available:false} if the registry is unavailable.",
                 "produces": [
                     "application/json"
                 ],
@@ -3962,7 +3962,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns the registry paper (status, identities) plus its\nasset rows. The id is the surrogate paper_id (\"qa_\" +\nULID), an arXiv id (new or old style, with or without a\nvN suffix), or a DOI — identifier forms resolve against\nthe registry; a valid identifier the server does not\nhost answers 404 pointing at GET /api/papers/lookup for\nmetadata resolution.",
+                "description": "Returns the registry paper (status, identities) plus its\nasset rows. The id is the surrogate paper_id (\"qa_\" +\nULID), an arXiv id (new or old style, with or without a\nvN suffix), or a DOI — identifier forms resolve against\nthe registry; a valid identifier the server does not\nhost answers 404 pointing at GET /api/papers/lookup for\nmetadata resolution. Explicit arXiv vN requests include\narxiv_version_selection and the upstream-only arxiv_eprint URL.\nEach asset includes pdf_identity_state.",
                 "produces": [
                     "application/json"
                 ],

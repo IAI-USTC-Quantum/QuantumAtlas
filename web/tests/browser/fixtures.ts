@@ -1,4 +1,5 @@
 import { test as base, expect, type Page } from '@playwright/test'
+import type { PaperBibliography } from '../../src/lib/api'
 
 // API/session shapes follow build/security-browser-regression.py (read-only
 // reference). These are synthetic UI fixtures, never real auth/authorization,
@@ -87,7 +88,7 @@ The document still renders. Literal entities: & < > " '.
 
 export type Language = 'en' | 'zh'
 export type EntryPoint = 'paper' | 'assets'
-export type FixtureDocument = { title: string; markdown: string }
+export type FixtureDocument = { title: string; markdown: string; bibliography?: PaperBibliography }
 export type MarkdownResponse = { body: string; status?: number }
 export type SyntheticAccount = { id: string; admin: boolean }
 export type ApiFixtures = {
@@ -110,6 +111,7 @@ export function deferred<T>() {
 function paper(id: string, document: FixtureDocument) {
   return {
     paper_id: id, title: document.title, status: 'ready', authors: ['Synthetic Author'],
+    bibliography: document.bibliography,
     arxiv_id: id === PAPER_ID ? '2601.00001' : '2601.00002',
     created_at: STAMP, updated_at: STAMP, has_pdf: false, has_md: true, image_count: 0,
     assets: [{ asset_id: 1, source: 'arxiv', arxiv_version: 1, pdf_size: 0,
@@ -245,10 +247,30 @@ export const test = base.extend<Options & { api: ApiFixtures }>({
           await json({ papers: Object.entries(api.documents).map(([id, doc]) => paper(id, doc)) })
           return
         }
+        if (method === 'GET' && url.pathname === '/api/papers' && process.env.VITE_READER_API === 'live') {
+          const items = Object.entries(api.documents).map(([id, doc]) => paper(id, doc))
+          await json({ items, total: items.length, page: 1, per_page: 20 })
+          return
+        }
         for (const [id, document] of Object.entries(api.documents)) {
           if (method === 'GET' && url.pathname === `/api/papers/${id}`) {
             await json(paper(id, document))
             return
+          }
+          if (method === 'GET' && process.env.VITE_READER_API === 'live') {
+            const emptyResponse: Record<string, unknown> = {
+              sources: { sources: [] },
+              parses: { parses: [] },
+              discussions: { discussions: [] },
+            }
+            const prefix = `/api/papers/${id}/`
+            if (url.pathname.startsWith(prefix)) {
+              const response = emptyResponse[url.pathname.slice(prefix.length)]
+              if (response) {
+                await json(response)
+                return
+              }
+            }
           }
           if (method === 'GET' && url.pathname === `/api/admin/assets/${id}` && activeAdmin) {
             await json({ paper_id: id, title: document.title, assets: [{

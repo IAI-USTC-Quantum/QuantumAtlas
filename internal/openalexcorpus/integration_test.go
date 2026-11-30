@@ -71,6 +71,7 @@ func TestIntegrationUpsert(t *testing.T) {
 			"language":"en",
 			"primary_topic":{"id":"https://openalex.org/T999","display_name":"Quantum information"},
 			"doi":"https://doi.org/10.test/1","is_retracted":false,
+			"abstract_inverted_index":{"Second":[1],"First":[0]},
 			"locations":[{"landing_page_url":"https://arxiv.org/abs/2401.99999v1"}],
 			"referenced_works":["https://openalex.org/%s"]
 		}`, id1, id2)),
@@ -89,6 +90,34 @@ func TestIntegrationUpsert(t *testing.T) {
 	}
 	if n != 2 {
 		t.Fatalf("UpsertWorks n = %d, want 2", n)
+	}
+
+	refs := []WorkIdentity{
+		{OpenAlexID: "https://openalex.org/" + id2, DOI: "10.test/1"},
+		{DOI: "DOI:10.TEST/1"},
+		{ArxivID: "2401.99999"},
+		{OpenAlexID: prefix + "missing"},
+		{},
+	}
+	bibs, err := s.Bibliographies(ctx, refs, true)
+	if err != nil || len(bibs) != len(refs) {
+		t.Fatalf("Bibliographies: %v, %v", bibs, err)
+	}
+	if zero := bibs[0]; zero == nil || zero.OpenAlexID != id2 || zero.CitedByCount == nil || *zero.CitedByCount != 0 {
+		t.Fatalf("explicit OpenAlex ID and zero citations: %+v", zero)
+	}
+	for _, at := range []int{1, 2} {
+		bib := bibs[at]
+		if bib == nil || bib.OpenAlexID != id1 || bib.PublicationYear == nil || *bib.PublicationYear != 2003 || bib.Abstract != "First Second" {
+			t.Fatalf("alias result %d: %+v", at, bib)
+		}
+	}
+	if bibs[3] != nil || bibs[4] != nil {
+		t.Fatalf("missing work should have no bibliography: %+v, %+v", bibs[3], bibs[4])
+	}
+	bibs, err = s.Bibliographies(ctx, refs[:2], false)
+	if err != nil || len(bibs) != 2 || bibs[1] == nil || bibs[1].Abstract != "" {
+		t.Fatalf("summary-only result: %v, %v", bibs, err)
 	}
 
 	// Idempotent re-run: same counts, no duplicate-key error.

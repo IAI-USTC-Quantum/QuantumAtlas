@@ -309,12 +309,9 @@ type Config struct {
 	// couple of indexed lookups — far lighter than search).
 	MatchRemoteTimeout time.Duration
 
-	// OpenAlexMailto is the contact email folded into the polite-pool
-	// User-Agent for OpenAlex API calls and outbound arxiv.org PDF
-	// fetches. Required when PaperAccessEnabled=true AND any
-	// derivative-access endpoint that may resolve DOIs or fetch PDFs
-	// from arxiv is exercised; the DOI route returns 503 when this is
-	// empty so misconfigured deployments fail loudly.
+	// OpenAlexMailto enables remote enrichment on local DOI index
+	// misses and supplies contact information for arXiv requests.
+	// Indexed local DOI records can be used without it.
 	OpenAlexMailto string
 
 	// ArxivFetchConcurrent caps the number of in-flight server-side

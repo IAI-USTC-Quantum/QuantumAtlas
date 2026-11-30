@@ -410,13 +410,9 @@ func main() {
 			return fmt.Errorf("build PAT scope enforcer: %w", err)
 		}
 
-		// Build the arxiv fetcher and OpenAlex resolver up front when
-		// paper-access is on. Both are nil-safe pass-through: a nil
-		// fetcher disables silent fetch (Ensure surfaces ErrFatal "no
-		// PDF in store"); a nil/disabled resolver routes DOI lookups
-		// to a 503. We always build the resolver value (even when
-		// mailto is missing, Enabled() reports false) so the routes
-		// can stay wired uniformly.
+		// Construct acquisition helpers only when paper access is enabled.
+		// DOI metadata uses the indexed corpus first and can fetch a remote
+		// record if a contact address is configured.
 		var arxivFetcher *arxiv.Fetcher
 		var doiResolver *openalex.Resolver
 		if cfg.PaperAccessEnabled {
@@ -433,11 +429,13 @@ func main() {
 			} else {
 				arxivFetcher = fetcher
 			}
-			doiResolver = openalex.New(openalex.Config{
-				Mailto: contact,
-			})
+			doiConfig := openalex.Config{Mailto: contact}
+			if corpus.Configured() {
+				doiConfig.LocalDOI = corpus.GetWorkByDOI
+			}
+			doiResolver = openalex.New(doiConfig)
 			if !doiResolver.Enabled() {
-				slog.Warn("OpenAlex DOI resolver disabled: paper_access.openalex_mailto is unset; DOI paths will return 503")
+				slog.Warn("OpenAlex DOI resolver disabled: no local corpus or paper_access.openalex_mailto")
 			}
 		}
 

@@ -400,7 +400,9 @@ func docPaperSourceRegister() {}
 // @Description vN suffix), or a DOI — identifier forms resolve against
 // @Description the registry; a valid identifier the server does not
 // @Description host answers 404 pointing at GET /api/papers/lookup for
-// @Description metadata resolution.
+// @Description metadata resolution. Explicit arXiv vN requests include
+// @Description arxiv_version_selection and the upstream-only arxiv_eprint URL.
+// @Description Each asset includes pdf_identity_state.
 // @Tags        Papers
 // @Produce     json
 // @Security    BearerAuth
@@ -443,9 +445,9 @@ func docPaperImages() {}
 // paperStats returns downloaded / converted paper counts from the index.
 //
 // @Summary     Paper statistics
-// @Description Counts of PDFs, markdown, JSON and mineru-pending papers from
-// @Description the S3 paper index. Returns {available:false} when no S3
-// @Description backend is configured.
+// @Description Registry counts grouped by lifecycle state. When paper access
+// @Description is enabled, coverage includes registered PDFs and Markdown and
+// @Description the eligible MinerU queue. Returns {available:false} if the registry is unavailable.
 // @Tags        Papers
 // @Produce     json
 // @Success     200 {object} map[string]interface{}

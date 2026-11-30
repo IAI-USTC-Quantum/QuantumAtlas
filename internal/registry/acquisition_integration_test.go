@@ -48,6 +48,14 @@ func TestIntegrationStatsCountsConvertedMarkdown(t *testing.T) {
 		t.Fatalf("UpsertPDF: %v", err)
 	}
 	defer cleanupPapers(t, s, id)
+	queued, err := s.QueryStats(ctx)
+	if err != nil {
+		t.Fatalf("stats before conversion: %v", err)
+	}
+	if queued.ActivePapers != before.ActivePapers+1 || queued.RegisteredPDF != before.RegisteredPDF+1 ||
+		queued.RegisteredMD != before.RegisteredMD || queued.NeedsMineru != before.NeedsMineru+1 {
+		t.Fatalf("before conversion: base=%+v queued=%+v", before, queued)
+	}
 	if err := s.UpsertMD(ctx, id, 1, "", 0, "2401/2401.93992v1.md", "2401/2401.93992v1.json", 2); err != nil {
 		t.Fatalf("UpsertMD: %v", err)
 	}
@@ -55,7 +63,8 @@ func TestIntegrationStatsCountsConvertedMarkdown(t *testing.T) {
 	if err != nil {
 		t.Fatalf("stats after: %v", err)
 	}
-	if after.ConvertedMarkdown != before.ConvertedMarkdown+1 {
-		t.Fatalf("converted markdown before=%d after=%d", before.ConvertedMarkdown, after.ConvertedMarkdown)
+	if after.ConvertedMarkdown != before.ConvertedMarkdown+1 ||
+		after.RegisteredMD != before.RegisteredMD+1 || after.NeedsMineru != before.NeedsMineru {
+		t.Fatalf("after conversion: base=%+v converted=%+v", before, after)
 	}
 }

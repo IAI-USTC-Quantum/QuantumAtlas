@@ -194,6 +194,8 @@ middle JSON 与 markdown 提交在 `tests/fixtures/realpaper/`；源 PDF 提交�
 崩页）。写操作（发起/回复/状态/编辑）只在页面内存中生效，刷新即重置。
 后端就绪后设 `VITE_READER_API=live` 切换真实 API；两套实现共用同一类型与
 语义合同（幂等键、If-Match、状态理由等），单测同时锁定。
+CI 发布的 Web 产物使用 `live`。手动构建供服务器使用的 Web 产物时运行
+`VITE_READER_API=live npm run build`。
 
 PDF 渲染必须使用 pdfjs-dist 的 **legacy build**（主线程与 worker 均为
 `legacy/build/*`，Babel + core-js 转译版）：pdf.js ≥5.4.624 的 standard

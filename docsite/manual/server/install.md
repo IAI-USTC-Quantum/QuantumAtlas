@@ -160,82 +160,58 @@ qatlasd config show --config /path/to/config.yaml
 
 服务端**不读取 `.env` 或 process env 作为业务配置**；残留的 `QATLAS_*` 业务变量、`MINERU_*`、`GITHUB_CLIENT_*` 等旧配置变量会触发报错，须迁入 YAML 并从服务环境删除。安装工具覆盖项例外，不应用来配置业务。
 
-配置文件必须能被最终服务用户读取。若用 `sudo qatlasd config init --config /etc/quantum-atlas/config.yaml` 创建，文件由 root 拥有且为 `0600`；注册成普通用户运行的 system service 前，须明确调整属主 / 访问权限，不能只因文件存在就认为服务能读。
+生产 system unit 通过 systemd 的 `LoadCredential=` 读取 YAML。建议把配置放在
+`/etc/qatlasd/config.yaml`，归 root 所有，权限设为 `0600`。开发用 user unit 直接读取
+用户自己的 YAML。
 
 ## 注册为系统服务
 
-`qatlasd service install` 使用**当前执行的 binary 路径**生成服务，显式传入 YAML 路径最易审计：
+Linux 生产环境推荐 system unit。先将可执行文件安装到 `/usr/local/bin/qatlasd`，准备 YAML，
+再预览并注册。注册命令会写入 unit 并启动服务。
 
 ```bash
-# 先在前台检查；确认后 Ctrl-C，再注册服务
-qatlasd --config "$HOME/.qatlas/config.yaml" serve --http=127.0.0.1:4200
+sudo /usr/local/bin/qatlasd service install --mode system --force --dry-run
+sudo /usr/local/bin/qatlasd service install --mode system --force
 
-# user mode，不用 sudo；非 TTY 必须同时给 --mode 和 --force
-qatlasd service install --mode user \
-  --config "$HOME/.qatlas/config.yaml" --bind 127.0.0.1:4200 --force
-
-# system mode：从预定服务用户的 shell 运行 sudo
-sudo /home/<USER>/.local/bin/qatlasd service install --mode system \
-  --config /etc/quantum-atlas/config.yaml --bind 127.0.0.1:4200 --force
+# 开发机或演示环境可在当前账号下注册
+qatlasd service install --mode user --config "$HOME/.qatlas/config.yaml" --force
 ```
-
-交互模式会提示 user / system、确认默认 `~/.qatlas/config.yaml`（若存在）、渲染 unit 并确认写入。显式 `--config` 必须指向已存在的文件；未指定且默认文件不存在时，unit 不固定 `--config`，运行时按服务用户的默认路径加载。**注册会写入并启动服务**，不是仅生成模板。
 
 | Flag | 默认 | 含义 |
 |---|---|---|
-| `--mode user\|system` | TTY 询问；非 TTY 必填 | 服务安装位置与管理模式 |
-| `--config <path>` | 已存在的 `~/.qatlas/config.yaml`，否则不固定 | 写入 `qatlasd --config <绝对路径> serve` |
+| `--mode user\|system` | TTY 询问；非 TTY 必填 | 开发 user unit 或 Linux 生产 system unit |
+| `--config <path>` | system 为 `/etc/qatlasd/config.yaml`，user 为已有的 `~/.qatlas/config.yaml` | 指定 YAML 文件，system mode 将其加载为 credential |
 | `--bind <addr>` | `127.0.0.1:4200` | 写入 `serve --http=`，优先于 YAML 的 `http_addr` |
 | `--name <name>` | `qatlasd` | 服务名 |
-| `--dry-run` | false | 只渲染，不写盘、不 reload；非 TTY 仍须 `--mode` 和 `--force` |
+| `--dry-run` | false | 只渲染 unit；非 TTY 仍须 `--mode` 和 `--force` |
 | `--force` | false | 跳过确认并允许替换已有 unit；非 TTY 必填 |
 
-```{admonition} 不要混用 sudo 与 user mode
-:class: danger
+### Linux 生产 systemd unit
 
-system mode 写 `/etc/systemd/system/`，需要 root 写权限，但运行用户优先由 `$SUDO_USER` 决定，并非默认必须 root 运行。应从预定运行用户的 shell 调用 `sudo qatlasd service install --mode system ...`；不要用 `sudo -u <user> ... --mode system`，也不要用 `sudo ... --mode user`。若 sudo 的 PATH 找不到 binary，使用绝对路径。
-```
-
-### systemd unit 示例
-
-以下是 system mode 的语义示例；实际结果以 `service install --dry-run --mode system --config ... --force` 为准：
-
-```{code-block} ini
-:caption: /etc/systemd/system/qatlasd.service
-
-[Unit]
-Description=QuantumAtlas server (Go + PocketBase)
-After=network-online.target
-Wants=network-online.target
-
+```ini
 [Service]
-Type=simple
-User=<USER>
-WorkingDirectory=/etc/quantum-atlas
-ExecStart=/home/<USER>/.local/bin/qatlasd --config /etc/quantum-atlas/config.yaml serve --http=127.0.0.1:4200
-Restart=on-failure
-RestartSec=5
-KillSignal=SIGINT
-TimeoutStopSec=15
-NoNewPrivileges=true
+DynamicUser=yes
+StateDirectory=qatlasd
+StateDirectoryMode=0700
+CacheDirectory=qatlasd
+CacheDirectoryMode=0700
+LoadCredential="config.yaml:/etc/qatlasd/config.yaml"
+WorkingDirectory=%S/qatlasd
+Environment=XDG_CACHE_HOME=%C
+Environment=XDG_CONFIG_HOME=%S
+Environment=XDG_DATA_HOME=%S
+Environment=XDG_STATE_HOME=%S
+ExecStart=/usr/local/bin/qatlasd --config %d/config.yaml serve --http=127.0.0.1:4200
+ProtectSystem=strict
+ProtectHome=true
 PrivateTmp=true
-ProtectSystem=full
-ProtectHome=no
-ReadWritePaths=/etc/quantum-atlas /home/<USER>/.local/share/qatlasd
-LockPersonality=true
-RestrictRealtime=true
-
-[Install]
-WantedBy=multi-user.target
+NoNewPrivileges=true
 ```
 
-自动生成的 `ReadWritePaths` 包含配置目录、默认 XDG 数据目录和已存在的 `~/QuantumAtlas-Wiki`，**不会解析 YAML 中的自定义存储路径**。非默认数据路径或额外只读沙箱需要管理员核对 drop-in；无内嵌 UI 时也须确保运行用户的缓存目录可写。`ProtectSystem=full` 本身不把整个 home 设为只读。
-
-```{admonition} ReadWritePaths 与启动权限
-:class: warning
-
-列出的目录不存在可能导致 `status=226/NAMESPACE`。在注册 / 重启前创建目录、核对属主与权限；修改 unit / drop-in 后要 `daemon-reload`，只改 YAML 则重启即可。不要以旧进程仍正常运行为依据跳过下一次启动验证。
-```
+systemd 为服务提供独立动态账号，持久状态位于 `/var/lib/qatlasd`，缓存位于
+`/var/cache/qatlasd`。公网入口由反向代理提供 HTTPS。可写自定义路径应位于状态目录，
+路径写为绝对路径。迁移旧系统服务前先备份和迁移已有状态，再替换 unit，避免启动到空的
+PocketBase 或本地资产目录。修改 YAML 后重启服务以重新加载 credential。
 
 ### 验证与管理
 
