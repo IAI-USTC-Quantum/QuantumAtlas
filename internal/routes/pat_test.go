@@ -304,6 +304,15 @@ func TestAPI_PAT_CreateRejectsUnknownScope(t *testing.T) {
 	}
 }
 
+func TestAPI_PAT_CreateRejectsPursuitWrite(t *testing.T) {
+	h := newPATHarness(t)
+	status, _, _ := h.do(http.MethodPost, "/api/pat",
+		`{"name":"agent","scopes":["pursuit:read","pursuit:write"],"expires_in_days":30}`, rawHeader(h.sessionToken()))
+	if status != http.StatusBadRequest {
+		t.Fatalf("self-service card write scope: HTTP %d", status)
+	}
+}
+
 func TestAPI_PAT_CreateRejectsBlankName(t *testing.T) {
 	h := newPATHarness(t)
 	tok := h.sessionToken()
