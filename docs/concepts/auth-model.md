@@ -98,6 +98,7 @@ PAT 携带一组显式 scope（GitHub fine-grained PAT 同款设计）。当前�
 | `theorems:read` | `GET /api/theorems/list` `GET /api/theorems/families` `GET /api/theorems/stats` `GET /api/theorems/theorem/{fqn}` `GET /api/theorems/theorem-source/{fqn}` `GET /api/theorems/sync/status` |
 | `theorems:write` | `POST /api/theorems/sync/pull`（服务端 git fast-forward + 缓存 reload；隐式含 `theorems:read`）|
 | `pursuit:read` | 供 Pursuit 网关授权只读 API 使用 |
+| `pursuit:write` | 仅服务端管理员通过 `qatlasd pat mint` 为指定用户签发，用于 AI 编辑站内问题卡片。读取和编辑同时需要时显式授予两项。 |
 
 **Scope 是编译时静态的**——加新 scope 需要改代码 + 重新部署。完整词表在 `internal/pat/scopes.go`。
 
@@ -149,7 +150,7 @@ flowchart TD
 `scopes`、UTC RFC 3339 格式的 `expires_at`（PAT 的过期时间或 JWT 的 `exp`）和
 `source`（`pat` 或 `session`）。空 scope 返回 `[]`，session 返回 `["*"]`。
 自检不会更新 `last_used_at`。Pursuit 网关可用 `source` 识别用户 PAT，再检查其
-是否显式持有 `pursuit:read`。
+是否显式持有所请求操作的权限。读卡片要求 `pursuit:read`，编辑卡片要求管理员签发的 `pursuit:write`。
 
 ## 怎么实操
 

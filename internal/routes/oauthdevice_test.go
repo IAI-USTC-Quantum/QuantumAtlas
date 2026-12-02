@@ -167,6 +167,7 @@ func TestAPI_OAuthDevice_CodeValidation(t *testing.T) {
 		{"missing expires", `{"name":"x","scopes":[]}`, "expires_in_days"},
 		{"over max expires", `{"name":"x","scopes":[],"expires_in_days":9999}`, "365"},
 		{"unknown scope", `{"name":"x","scopes":["nope:nope"],"expires_in_days":7}`, "unknown scope"},
+		{"operator grant", `{"name":"x","scopes":["pursuit:write"],"expires_in_days":7}`, "unknown scope"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -523,6 +524,7 @@ func TestAPI_OAuthDevice_ApproveRejectsBadOverrides(t *testing.T) {
 		body string
 	}{
 		{"unknown scope", `{"user_code":"` + uc + `","scopes":["bogus:scope"]}`},
+		{"operator grant", `{"user_code":"` + uc + `","scopes":["pursuit:write"]}`},
 		{"empty name", `{"user_code":"` + uc + `","name":"   "}`},
 		{"too-long name", `{"user_code":"` + uc + `","name":"` + strings.Repeat("x", 81) + `"}`},
 		{"non-positive expiry", `{"user_code":"` + uc + `","expires_in_days":0}`},
