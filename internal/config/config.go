@@ -33,6 +33,8 @@ import (
 type Config struct {
 	// HTTP bind address (host:port). Defaults to 127.0.0.1:4200.
 	HTTPAddr string
+	// Optional Unix socket of the private Lean verification service.
+	VerifierSocket string
 
 	// Filesystem roots. Defaults are computed by Load when the
 	// corresponding YAML keys are absent:
@@ -416,6 +418,7 @@ func (c *Config) MinerUEnabled() bool {
 // (honour the operator's explicit choice). Durations are strings parsed
 // by parseDuration (Go duration syntax plus a "Nd" days extension).
 type fileConfig struct {
+	VerifierSocket string `yaml:"verifier_socket"`
 	HTTPAddr       string `yaml:"http_addr"`
 	PublicURL      string `yaml:"public_url"`
 	UserHeader     string `yaml:"user_header"`
@@ -790,6 +793,7 @@ func Load(path string) (*Config, error) {
 func (fc *fileConfig) toConfig(anchor string) (*Config, error) {
 	cfg := &Config{
 		HTTPAddr:       fc.HTTPAddr,
+		VerifierSocket: fc.VerifierSocket,
 		PublicURL:      fc.PublicURL,
 		UserHeader:     fc.UserHeader,
 		EdgeName:       fc.EdgeName,

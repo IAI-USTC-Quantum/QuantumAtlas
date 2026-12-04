@@ -1620,6 +1620,7 @@ func registerRoutes(se *core.ServeEvent, app core.App, cfg *config.Config, rawSt
 	// /api/pat is session-token-only (PAT auth refused by sessionGuard);
 	// no enforcer needed because there's no scope-gated endpoint here.
 	routes.RegisterPAT(se, app)
+	routes.RegisterVerifier(se, enforcer, cfg.VerifierSocket)
 
 	// "Me" self-service API (user dashboard) — see internal/routes/me.go
 	// and internal/routes/me_search_keys.go. Session-token-only;
