@@ -10,7 +10,7 @@ export const Route = createRootRoute({
   notFoundComponent: NotFoundView,
 })
 
-// Routes that don't require an authenticated session. These live at the
+// Routes that don't require an authenticated session. The public home also accepts language prefixes. OAuth routes live at the
 // top level (no language prefix) because the OAuth flow happens before
 // we know the user's language preference, and bookmarks / external
 // redirects (e.g. GitHub callback) cannot encode a language.
@@ -28,7 +28,7 @@ function RootLayout() {
   // dropped when we send the user to the login screen, breaking the
   // CLI flow silently.
   const href = useRouterState({ select: (state) => state.location.href })
-  const onAnonRoute = ANON_ROUTES.has(pathname)
+  const onAnonRoute = ANON_ROUTES.has(pathname) || pathname === '/' || /^\/(?:zh|en)\/?$/.test(pathname)
 
   useEffect(() => {
     ensureAuthBootstrap()

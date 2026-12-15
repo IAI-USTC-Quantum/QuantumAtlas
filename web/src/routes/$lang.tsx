@@ -2,6 +2,8 @@ import { Outlet, createFileRoute, redirect } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 
+import { useAuth } from '@/lib/auth'
+import { PortalHeader } from '@/components/research-portal'
 import { isLang } from '@/i18n'
 import { Footer } from '@/components/footer'
 import { Sidebar } from '@/components/sidebar'
@@ -23,6 +25,7 @@ export const Route = createFileRoute('/$lang')({
 
 function LangLayout() {
   const { lang } = Route.useParams()
+  const { isAuthed } = useAuth()
   const { i18n } = useTranslation()
 
   // Sync the i18next runtime language to the URL. The URL is the source
@@ -36,6 +39,16 @@ function LangLayout() {
       document.documentElement.lang = lang
     }
   }, [lang, i18n])
+
+  // Only the exact public home routes can reach this layout without auth.
+  if (!isAuthed) {
+    return (
+      <div className="mx-auto min-h-svh max-w-6xl px-4 pb-8 sm:px-8">
+        <PortalHeader />
+        <main><Outlet /></main>
+      </div>
+    )
+  }
 
   return (
     <div className="flex min-h-svh w-full bg-background text-foreground">

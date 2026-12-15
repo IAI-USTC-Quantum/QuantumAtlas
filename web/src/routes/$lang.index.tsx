@@ -1,9 +1,10 @@
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { useTranslation } from 'react-i18next'
-import { Activity, FileText, Search } from 'lucide-react'
+import { Activity, FileText } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { ResearchPortal } from '@/components/research-portal'
+import { useAuth } from '@/lib/auth'
 import { MetricGrid } from '@/components/metric-grid'
 import { Panel } from '@/components/panel'
 import { StatusBlock } from '@/components/status-block'
@@ -15,40 +16,24 @@ export const Route = createFileRoute('/$lang/')({
 })
 
 function HomePage() {
+  const { isAuthed } = useAuth()
+  return (
+    <div className="space-y-6">
+      <ResearchPortal />
+      {isAuthed && <LibraryOverview />}
+    </div>
+  )
+}
+
+function LibraryOverview() {
   const { t } = useTranslation('home')
   const lang = useLang()
-  const navigate = useNavigate()
   const paperStats = usePaperStats()
   const converted = usePapersList({ has_md: true, per_page: 8, page: 1 })
   const convertedItems = converted.data?.items ?? []
 
   return (
     <section className="space-y-6">
-      <div className="rounded-2xl border border-border bg-gradient-to-br from-primary/10 via-background to-accent/30 p-6 sm:p-8">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-          <div className="max-w-2xl space-y-2">
-            <p className="text-xs font-medium uppercase tracking-[0.18em] text-primary">
-              {t('eyebrow')}
-            </p>
-            <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
-              {t('title')}
-            </h1>
-            <p className="text-sm text-muted-foreground sm:text-base">
-              {t('subtitle')}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              onClick={() =>
-                navigate({ to: '/$lang/papers/search', params: { lang } })
-              }
-            >
-              <Search className="size-4" /> {t('ctaSearch')}
-            </Button>
-          </div>
-        </div>
-      </div>
-
       {paperStats.isLoading || paperStats.data?.available ? (
         <MetricGrid
           paperStats={paperStats.data}
@@ -111,19 +96,6 @@ function HomePage() {
         </StatusBlock>
       </Panel>
 
-      <Panel title={t('quickActions')} icon={Activity}>
-        <div className="space-y-3">
-          <Button
-            variant="outline"
-            className="w-full justify-start"
-            onClick={() =>
-              navigate({ to: '/$lang/papers/search', params: { lang } })
-            }
-          >
-            <Search className="size-4" /> {t('searchPapers')}
-          </Button>
-        </div>
-      </Panel>
     </section>
   )
 }
