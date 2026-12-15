@@ -13,9 +13,8 @@
 //
 //   2. The CLI bypasses the HTTP stack entirely and writes records
 //      directly through PocketBase's app.Save. It reuses pat.Generate
-//      and pat.ValidateScopes so the on-disk record is byte-for-byte
-//      identical to what the HTTP handler produces — no parallel
-//      validation code to drift.
+//      and the same record format as HTTP issuance. ValidateMintScopes
+//      additionally permits the operator-only Pursuit card editor grant.
 //
 //   3. Operators with shell access to the SQLite DB are higher-trust
 //      than HTTP callers (they could just edit the DB directly); a
@@ -68,7 +67,7 @@ which is the right policy for end users but inconvenient when you just
 need to seed a long-lived credential for an unattended caller.
 
 Records written by this CLI are byte-for-byte equivalent to records
-created via POST /api/pat — same Generate, same validators, same
+created via POST /api/pat — same Generate, same expiry and record
 collection — so they share every contract (scope enforcement, expiry,
 last_used_at bookkeeping) at request time.`,
 	}
@@ -128,7 +127,7 @@ func patMintCommand(app core.App) *cobra.Command {
 			}
 
 			scopes := parseScopesCSV(scopesCSV)
-			if err := pat.ValidateScopes(scopes); err != nil {
+			if err := pat.ValidateMintScopes(scopes); err != nil {
 				return err
 			}
 
@@ -293,6 +292,7 @@ func patScopesCommand() *cobra.Command {
 			for _, s := range pat.AllScopes {
 				fmt.Fprintf(w, "%s\t%s\n", s, pat.ScopeDescription[s])
 			}
+			fmt.Fprintf(w, "%s\tEdit Pursuit cards (server operator mint only)\n", pat.ScopePursuitWrite)
 			fmt.Fprintf(w, "\nmax expires-in-days: %d\n", MaxPATExpiryDaysCLI)
 			return w.Flush()
 		},

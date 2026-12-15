@@ -30,6 +30,7 @@ func TestNewEnforcer(t *testing.T) {
 		{ScopePapersWrite, "plugins", "read", false},
 		{ScopePursuitRead, "pursuit", "read", true},
 		{ScopePursuitRead, "pursuit", "write", false},
+		{ScopePursuitWrite, "pursuit", "write", true},
 		{ScopePursuitRead, "papers", "read", false},
 		{ScopePapersRead, "pursuit", "read", false},
 		{"bogus", "papers", "write", false},
@@ -152,5 +153,15 @@ func TestScopeDescription_Coverage(t *testing.T) {
 		if desc, ok := ScopeDescription[s]; !ok || desc == "" {
 			t.Errorf("scope %q missing description", s)
 		}
+	}
+}
+
+func TestPursuitWriteOperatorMintOnly(t *testing.T) {
+	scopes := []string{ScopePursuitRead, ScopePursuitWrite}
+	if err := ValidateMintScopes(scopes); err != nil {
+		t.Fatal(err)
+	}
+	if ValidateScopes(scopes) == nil || ValidateMintScopes([]string{ScopeMaster}) == nil {
+		t.Fatal("unexpected self-service or wildcard grant")
 	}
 }
