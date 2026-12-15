@@ -104,3 +104,14 @@ func (s *Store) Assets(ctx context.Context, paperID string) ([]Asset, error) {
 	}
 	return out, nil
 }
+
+// PaperAbstract reads work-level metadata without touching acquisition, the
+// remote corpus or the object store. An absent abstract is an ordinary miss.
+func (s *Store) PaperAbstract(ctx context.Context, id string) (string, error) {
+	if !s.ensure(ctx) {
+		return "", ErrCatalogUnavailable
+	}
+	var text string
+	err := s.pool.QueryRow(ctx, "SELECT coalesce(abstract, '') FROM papers WHERE paper_id=$1", id).Scan(&text)
+	return text, err
+}

@@ -4032,6 +4032,105 @@ paths:
       summary: Batch paper asset status
       tags:
       - Papers
+  /api/papers/stored:
+    get:
+      description: Missing content never starts a PDF download or a parse. Markdown
+        and JSON require paper access. Abstract is registry metadata. Request describe=1
+        with format=json to obtain the canonical paper, source, revision and SHA-256
+        before using a local cache. Repeat the GET with the returned revision and
+        source_id to pin the bytes.
+      parameters:
+      - description: Canonical paper id, DOI or arXiv id
+        in: query
+        name: id
+        required: true
+        type: string
+      - description: Stored representation
+        enum:
+        - md
+        - json
+        - abstract
+        in: query
+        name: format
+        required: true
+        type: string
+      - description: arXiv version, e.g. v2 (md or json)
+        in: query
+        name: version
+        type: string
+      - description: Exact source (md or json)
+        in: query
+        name: source_id
+        type: string
+      - description: Exact published parse (md or json)
+        in: query
+        name: revision
+        type: string
+      - description: Set to 1 for the JSON cache identity only
+        in: query
+        name: describe
+        type: string
+      - description: Set to 1 to request unverified historical Markdown without an
+          immutable pin
+        in: query
+        name: legacy
+        type: string
+      produces:
+      - application/json
+      - text/markdown
+      responses:
+        "200":
+          description: Original Markdown or JSON bytes, JSON identity or abstract
+            envelope
+          schema:
+            type: string
+        "400":
+          description: Invalid or conflicting selectors
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "401":
+          description: Unauthorized
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Missing, not stored or disabled
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Revision/source mismatch
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "422":
+          description: Invalid bytes or manifest
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "503":
+          description: Storage or registry unavailable
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Read stored Markdown, original parse JSON or a work abstract
+      tags:
+      - Papers
   /api/pat:
     get:
       produces:

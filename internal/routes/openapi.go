@@ -1865,3 +1865,28 @@ func docCommentsEditReplyBody() {}
 // @Failure     503 {object} map[string]string
 // @Router      /api/discussions/{discussion_id}/revisions [get]
 func docCommentsRevisions() {}
+
+// docPaperStored reads an existing derivative without acquisition or conversion.
+//
+// @Summary     Read stored Markdown, original parse JSON or a work abstract
+// @Description Missing content never starts a PDF download or a parse. Markdown and JSON require paper access. Abstract is registry metadata. Request describe=1 with format=json to obtain the canonical paper, source, revision and SHA-256 before using a local cache. Repeat the GET with the returned revision and source_id to pin the bytes.
+// @Tags        Papers
+// @Security    BearerAuth
+// @Produce     application/json,text/markdown
+// @Param       id query string true "Canonical paper id, DOI or arXiv id"
+// @Param       format query string true "Stored representation" Enums(md,json,abstract)
+// @Param       version query string false "arXiv version, e.g. v2 (md or json)"
+// @Param       source_id query string false "Exact source (md or json)"
+// @Param       revision query string false "Exact published parse (md or json)"
+// @Param       describe query string false "Set to 1 for the JSON cache identity only"
+// @Param       legacy query string false "Set to 1 to request unverified historical Markdown without an immutable pin"
+// @Success     200 {string} string "Original Markdown or JSON bytes, JSON identity or abstract envelope"
+// @Failure     400 {object} map[string]string "Invalid or conflicting selectors"
+// @Failure     401 {object} map[string]string
+// @Failure     403 {object} map[string]string
+// @Failure     404 {object} map[string]string "Missing, not stored or disabled"
+// @Failure     409 {object} map[string]string "Revision/source mismatch"
+// @Failure     422 {object} map[string]string "Invalid bytes or manifest"
+// @Failure     503 {object} map[string]string "Storage or registry unavailable"
+// @Router      /api/papers/stored [get]
+func docPaperStored() {}

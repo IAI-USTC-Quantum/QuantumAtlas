@@ -50,18 +50,25 @@ func readyReadingBundle(ctx context.Context, store objstore.Store, catalog conte
 	return b, m, err == nil, err
 }
 
-func checkContentBundle(ctx context.Context, store objstore.Store, b registry.ParseBundle, src registry.PaperSource, checked *paperbundle.Manifest) (paperbundle.Manifest, error) {
-	if store == nil {
-		return paperbundle.Manifest{}, &contentAccessError{Status: http.StatusServiceUnavailable, Detail: "content object store unavailable"}
-	}
+func checkBundlePins(b registry.ParseBundle, src registry.PaperSource) error {
 	if b.PaperID != src.PaperID || b.SourceID != src.SourceID || b.SourcePDFSHA256 != src.Sha256 ||
 		src.ObjstoreKey != paperbundle.PDFKey(src.PaperID, src.SourceID) ||
 		b.ManifestKey != paperbundle.ManifestKey(b.PaperID, b.SourceID, b.RevisionID) ||
 		b.ObjstoreKey != paperbundle.FileKey(b.PaperID, b.SourceID, b.RevisionID, b.MiddlePath) {
-		return paperbundle.Manifest{}, paperbundle.ErrIntegrity
+		return paperbundle.ErrIntegrity
 	}
 	if !mineru.IsSupportedMiddleProfile(b.Schema, b.SchemaVersion) {
-		return paperbundle.Manifest{}, &contentAccessError{Status: http.StatusUnprocessableEntity, Detail: "published bundle has an unsupported Middle JSON profile"}
+		return &contentAccessError{Status: http.StatusUnprocessableEntity, Detail: "published bundle has an unsupported Middle JSON profile"}
+	}
+	return nil
+}
+
+func checkContentBundle(ctx context.Context, store objstore.Store, b registry.ParseBundle, src registry.PaperSource, checked *paperbundle.Manifest) (paperbundle.Manifest, error) {
+	if store == nil {
+		return paperbundle.Manifest{}, &contentAccessError{Status: http.StatusServiceUnavailable, Detail: "content object store unavailable"}
+	}
+	if err := checkBundlePins(b, src); err != nil {
+		return paperbundle.Manifest{}, err
 	}
 	var m paperbundle.Manifest
 	if checked != nil {

@@ -106,6 +106,9 @@ func RegisterPapers(
 
 	se.Router.GET("/api/papers/{path...}", scopeGuard(enforcer, "papers", "read", func(re *core.RequestEvent) error {
 		raw := re.Request.PathValue("path")
+		if raw == "stored" {
+			return paperStoredHandler(re, cfg, rawStore, catalog)
+		}
 		if raw == "needs-mineru" {
 			return needsMineruHandler(re, catalog)
 		}
