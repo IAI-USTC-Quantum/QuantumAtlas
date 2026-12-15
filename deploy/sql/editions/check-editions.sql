@@ -57,6 +57,11 @@ BEGIN
          AND from_edition='arxiv:'||arx||'v2' AND to_edition='doi:'||pub
          AND relation='publication_for_work'
     ) THEN RAISE EXCEPTION 'publication edge missing'; END IF;
+    UPDATE public.paper_assets SET pdf_sha256=repeat('0',64)
+        WHERE paper_id=pid AND (asset_id=asset OR arxiv_version=1);
+    IF NOT EXISTS (SELECT 1 FROM qatlas_editions.shared_pdf WHERE paper_id=pid
+                   AND publication='doi:'||pub AND preprint='arxiv:'||arx||'v1')
+    THEN RAISE EXCEPTION 'shared file went undetected'; END IF;
     INSERT INTO qatlas_editions.curated(paper_id,edition_key,kind,evidence)
         VALUES(pid,'curated:erratum','corrected','{"basis":"fixture"}');
     SELECT citation_edition INTO STRICT key FROM qatlas_editions.paper_version_choices WHERE paper_id=pid;

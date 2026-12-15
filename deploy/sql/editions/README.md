@@ -39,10 +39,12 @@ SELECT * FROM qatlas_editions.paper_version_choices WHERE paper_id = :'paper';
 SELECT * FROM qatlas_editions.paper_editions WHERE paper_id = :'paper';
 SELECT * FROM qatlas_editions.edition_links WHERE paper_id = :'paper';
 SELECT * FROM qatlas_editions.edition_sources WHERE paper_id = :'paper';
+SELECT * FROM qatlas_editions.shared_pdf WHERE paper_id = :'paper';
 ```
 
 - 版本以 `(paper_id, edition_key)` 定位，预印本编号保留完整 arXiv ID 和 vN。沿 `preprint_history` 可追溯上一个已知版本，缺号时不补造记录。补录资料后，派生的版本分类可能变化。评论继续引用固定的来源和解析编号。
 - 只有作品下唯一匹配出版资产路径或明确冻结来源的非 arXiv DOI 才直接归为 `published`。它表示库内资产分类，不能证明出版社正式版字节身份。仅有 DOI 的记录保留为候选。有冲突时保留原资产或来源，避免猜测。不会因为相似标题、摘要或作者自动合并作品。
+- `shared_pdf` 标出同篇出版资产与预印本具有相同已登记 SHA-256 的情况。两种标识仍保留，缺少哈希时不能据此断言文件不同。
 - `paper_version_choices` 同时返回推荐引用版本、最新有效预印本、已登记完整解析包及固定 source/revision 和历史 Markdown 候选。被撤回、撤稿、取代或有争议的版本仍可追溯，默认选择排除它们。无解析时可读目标为空，读取时仍要核对实际对象和哈希。
 - `review` 记录版本级人工裁决与证据。用 `curated`、`curated_sources` 登记录用稿或修订版和来源映射。多个版本可复用同一作品下的来源。单独发表的勘误、撤稿通知或扩展论文可用 `work_relations` 登记有向关系及审核状态。人工录入时先核对有效作品编号，保存原判断和依据。
 - 视图直接反映新数据。在线检索优先按单篇 `paper_id` 过滤，全库统计在低负载时执行。默认不开放新访问权限。

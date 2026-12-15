@@ -247,3 +247,14 @@ UNION ALL
 SELECT c.paper_id,c.latest_preprint,c.citation_edition,'publication_for_work','registry'
 FROM qatlas_editions.paper_version_choices c
 WHERE c.latest_preprint IS NOT NULL AND c.citation_edition LIKE 'doi:%';
+
+-- Two independently classified assets can be byte-for-byte identical. A
+-- publisher DOI can still be recommended, but this is not proof of a
+-- separate typeset file. Keep both edition keys and their original assets.
+CREATE OR REPLACE VIEW qatlas_editions.shared_pdf AS
+SELECT pub.paper_id, pub.edition_key AS publication, pre.edition_key AS preprint,
+       pub.asset_id AS publication_asset, pre.asset_id AS preprint_asset, pub.pdf_sha256
+FROM qatlas_editions.assets pub
+JOIN qatlas_editions.assets pre ON pre.paper_id=pub.paper_id
+   AND pre.pdf_sha256=pub.pdf_sha256 AND pre.kind='preprint'
+WHERE pub.kind='published' AND pub.pdf_sha256 ~ '^[0-9a-f]{64}$';
