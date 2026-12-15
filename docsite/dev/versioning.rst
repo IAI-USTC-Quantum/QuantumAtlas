@@ -102,27 +102,21 @@ GitHub/GHCR/证明登记非原子，证明失败时 Release 可能已公开：�
 兼容协议
 --------
 
-**qatlasd 与 qatlas-cli 的 ``(major, minor)`` 相同即兼容**，patch 位
-允许随意漂移。兼容性修复只 bump patch，例如：
+从 0.39.0 起，服务端通过 ``X-Qatlas-Min-Client-Version`` 和
+``GET /api/server/info`` 的 ``min_client_version`` 声明最低兼容客户端版本线。
+同一主版本内，最低线至服务端当前次版本之间的 CLI 都可正常读写，含两端。
+0.39.0 支持 0.38.x 和 0.39.x。兼容功能上线时保持最低线不变。
+移除旧接口或引入不兼容变更时，应调整最低线并说明迁移步骤。
 
-- qatlasd ``0.22.4`` ↔ qatlas-cli ``0.22.3`` ：兼容（推荐配对，各自升到
-  同 ``x.y`` 线的最新 patch 即可）；
-- qatlasd ``0.23.0`` ↔ qatlas-cli ``0.22.x`` ：不兼容（``minor`` 不同）。
+``X-Qatlas-Server-Build`` 和响应体的 ``version`` 始终为真实构建版本。
+只认识旧协议的 0.38.x CLI 发送 ``X-Qatlas-Client-Version`` 时，
+服务端将 ``X-Qatlas-Server-Version`` 协商为 0.38.0，避免旧版误拒绝写入。
+其他调用者仍收到真实版本。接口是否启用以 ``capabilities`` 为准。
 
-运行时握手：qatlas-cli 每个请求带 ``X-Qatlas-Client-Version`` ，
-qatlasd 每个响应带 ``X-Qatlas-Server-Version`` 。明确写操作先探测
-``GET /api/server/info`` （同一凭证、超时与 TLS，无业务载荷），通过后再
-发业务请求：
-
-- ``(major, minor)`` 一致：静默通过（patch 差异不影响兼容）；
-- 服务端更新且为写：探测阶段硬失败（exit code 4），提示
-  ``uv tool upgrade qatlas-cli`` ，**不发送写请求**。探测失败（非 2xx；
-  404 除外）同样不发送。写请求已经发出后，版本变化只警告，不表示写入被
-  拒绝或未发出；
-- 服务端更新且为读：stderr 警告一次后继续；
-- 客户端更新：stderr 警告一次（提示升级 qatlasd）后继续；
-- 无版本头或无法解析（0.8.0 前）：跳过协商。info 接口 404 视为老服务端，
-  仍允许写。
+明确写入前，CLI 向同一服务探测 ``GET /api/server/info``，沿用认证、超时和 TLS 设置。
+低于最低线、跨主版本或兼容范围无效时，旧客户端向更新服务端写入会在发送前退出 4。
+探测失败会阻止发送，404 使用原有版本比较规则。读取及已发出的写入只警告。
+新客户端访问旧服务端仍警告并继续。缺少或无法解析版本头时沿用旧版跳过协商的行为。
 
 主仓不再维护根手写变更日志。现行和后续服务端 Release 正文由 GoReleaser
 按 previous..current tags 的 Git commit 标题与 SHA 自动生成；

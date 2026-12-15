@@ -70,10 +70,11 @@ func RegisterServerInfo(
 			"mineru":            mineruCaps,
 		}
 		return re.JSON(http.StatusOK, map[string]any{
-			"mode":         "server",
-			"version":      version,
-			"engine":       "go+pocketbase",
-			"capabilities": capabilities,
+			"mode":               "server",
+			"min_client_version": MinClientVersion,
+			"version":            version,
+			"engine":             "go+pocketbase",
+			"capabilities":       capabilities,
 		})
 	})
 }
