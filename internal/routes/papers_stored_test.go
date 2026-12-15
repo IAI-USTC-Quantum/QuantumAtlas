@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/IAI-USTC-Quantum/QuantumAtlas/internal/config"
 	"github.com/IAI-USTC-Quantum/QuantumAtlas/internal/objstore"
@@ -117,5 +118,51 @@ func TestStoredMissNeverAcquiresOrSubstitutes(t *testing.T) {
 	rec, _ = testStored(t, cat, s, true, "id="+readTestPaper+"&format=md&legacy=1")
 	if rec.Code != 422 || len(s.reads) != 1 {
 		t.Fatal("unsafe legacy path")
+	}
+}
+
+type slowStoredMember struct {
+	objstore.Store
+	deadlines []time.Duration
+}
+
+func (s *slowStoredMember) Get(ctx context.Context, key string) (io.ReadCloser, objstore.ObjectInfo, error) {
+	deadline, ok := ctx.Deadline()
+	if !ok || time.Until(deadline) < 30*time.Second {
+		return nil, objstore.ObjectInfo{}, context.DeadlineExceeded
+	}
+	s.deadlines = append(s.deadlines, time.Until(deadline))
+	return s.Store.Get(ctx, key)
+}
+
+func TestStoredManifestAndMemberUseContentBudget(t *testing.T) {
+	c, real, _ := newReadingFixture(t)
+	cat := &storedFixture{readTestCatalog: c}
+	for _, kind := range []string{"json", "md"} {
+		t.Run(kind, func(t *testing.T) {
+			s := &slowStoredMember{Store: &memberOnly{real: real}}
+			rec, _ := testStored(t, cat, s, true, "id="+readTestPaper+"&format="+kind)
+			if rec.Code != 200 || len(s.deadlines) != 2 {
+				t.Fatalf("compound read: status=%d budgets=%v", rec.Code, s.deadlines)
+			}
+			if s.deadlines[0] > objstore.ContentTimeout || s.deadlines[1] > s.deadlines[0] {
+				t.Fatalf("reads must share one bounded deadline: %v", s.deadlines)
+			}
+		})
+	}
+}
+
+func TestStoredContentHonorsCallerDeadline(t *testing.T) {
+	c, real, _ := newReadingFixture(t)
+	cat := &storedFixture{readTestCatalog: c}
+	s := &slowStoredMember{Store: &memberOnly{real: real}}
+	rec, body := readRouteRequest(t, "/api/papers/stored?id="+readTestPaper+"&format=json", func(re *core.RequestEvent) error {
+		ctx, cancel := context.WithTimeout(re.Request.Context(), time.Second)
+		defer cancel()
+		re.Request = re.Request.WithContext(ctx)
+		return paperStoredHandler(re, &config.Config{PaperAccessEnabled: true}, s, cat)
+	})
+	if rec.Code != 503 || body["code"] != "asset_store_unavailable" || len(s.deadlines) > 0 {
+		t.Fatalf("caller deadline ignored or timeout treated as missing: %d %+v", rec.Code, body)
 	}
 }

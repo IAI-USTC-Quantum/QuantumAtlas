@@ -57,7 +57,13 @@ func paperStoredHandler(re *core.RequestEvent, cfg *config.Config, store objstor
 	if kind != "abstract" && !contentAccessEnabled(cfg) {
 		return re.JSON(404, map[string]string{"detail": "paper access disabled"})
 	}
-	ctx, cancel := objstore.ReadContext(re.Request.Context())
+	// A pinned export reads and verifies both the manifest and its member.
+	// Keep metadata probes short and share one budget across both objects.
+	budget := objstore.ReadContext
+	if kind != "abstract" && !q.Has("describe") && !q.Has("legacy") {
+		budget = objstore.ContentContext
+	}
+	ctx, cancel := budget(re.Request.Context())
 	defer cancel()
 	rp, status, detail := resolveCanonicalPaper(ctx, catalog, id)
 	if status != 0 {
