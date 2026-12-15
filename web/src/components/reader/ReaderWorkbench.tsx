@@ -6,6 +6,7 @@ import { BookOpenText, ExternalLink, MessageSquareText, PanelLeftClose, PanelLef
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
+import { readerSource } from '@/lib/reader-shared'
 import { useLang } from '@/hooks/use-lang'
 import {
   MOCK_PAPER_ID,
@@ -75,8 +76,9 @@ export function ReaderWorkbench({ paperId }: { paperId: string }) {
   }, [parseList.length, revision, pageIdx, search.rev, search.page, lang, paperId, navigate])
 
   const activeParse = parseList.find((p) => p.revision_id === revision) ?? null
-  const activeSource =
-    sources.data?.sources.find((s) => s.source_id === activeParse?.source_id) ?? null
+  const activeSource = parses.isSuccess && (activeParse || !search.rev)
+    ? readerSource(sources.data?.sources ?? [], activeParse?.source_id)
+    : null
 
   const pdfBytes = usePaperPdfBytes(paperId, activeSource?.source_id ?? null)
   const blocks = useParseBlocks(paperId, revision, pageIdx)
