@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,6 +20,7 @@ import (
 )
 
 type storageFault struct {
+	mu sync.Mutex
 	objstore.Store
 	statErr, getErr              error
 	lazyErr, blockStat, blockGet bool
@@ -26,7 +28,9 @@ type storageFault struct {
 }
 
 func (s *storageFault) Stat(ctx context.Context, key string) (objstore.ObjectInfo, bool, error) {
+	s.mu.Lock()
 	s.deadline, _ = ctx.Deadline()
+	s.mu.Unlock()
 	if s.blockStat {
 		<-ctx.Done()
 		return objstore.ObjectInfo{}, false, ctx.Err()
@@ -37,7 +41,9 @@ func (s *storageFault) Stat(ctx context.Context, key string) (objstore.ObjectInf
 	return s.Store.Stat(ctx, key)
 }
 func (s *storageFault) Get(ctx context.Context, key string) (io.ReadCloser, objstore.ObjectInfo, error) {
+	s.mu.Lock()
 	s.deadline, _ = ctx.Deadline()
+	s.mu.Unlock()
 	if s.blockGet {
 		<-ctx.Done()
 		return nil, objstore.ObjectInfo{}, ctx.Err()

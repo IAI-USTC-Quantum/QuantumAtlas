@@ -519,60 +519,73 @@ func (s *Store) GetParseBundle(ctx context.Context, paperID, revisionID string) 
 // Missing/corrupt members are a cache miss (new revision can repair the parse),
 // but backend outages are errors and must not trigger replacement acquisition.
 func (s *Store) GetReadyParseBundle(ctx context.Context, objects objstore.Store, paperID, sourceID string) (ParseBundle, bool, error) {
+	b, _, ok, err := s.GetReadyParseManifest(ctx, objects, paperID, sourceID)
+	return b, ok, err
+}
+
+// GetReadyParseManifest returns the exact inventory verified in this call.
+// Use it only within the same request. It is never a cross-request cache.
+func (s *Store) GetReadyParseManifest(ctx context.Context, objects objstore.Store, paperID, sourceID string) (ParseBundle, paperbundle.Manifest, bool, error) {
 	if !s.ensure(ctx) {
-		return ParseBundle{}, false, ErrCatalogUnavailable
+		return ParseBundle{}, paperbundle.Manifest{}, false, ErrCatalogUnavailable
 	}
 	b, err := scanParseBundle(s.pool.QueryRow(ctx, `SELECT `+bundleColumns+`
  FROM parse_revisions r JOIN parse_bundles b ON b.revision_id=r.revision_id AND b.paper_id=r.paper_id AND b.source_id=r.source_id
  JOIN paper_sources s ON s.paper_id=r.paper_id AND s.source_id=r.source_id AND s.sha256=b.source_pdf_sha256
  WHERE r.paper_id=$1 AND r.source_id=$2 ORDER BY r.is_current DESC,r.created_at DESC,r.revision_id DESC LIMIT 1`, paperID, sourceID))
 	if errors.Is(err, pgx.ErrNoRows) {
-		return ParseBundle{}, false, nil
+		return ParseBundle{}, paperbundle.Manifest{}, false, nil
 	}
 	if err != nil {
-		return ParseBundle{}, false, catalogUnavailable("registry: get ready parse bundle", err)
+		return ParseBundle{}, paperbundle.Manifest{}, false, catalogUnavailable("registry: get ready parse bundle", err)
 	}
-	if err := verifyPublishedBundle(ctx, objects, b); err != nil {
+	m, err := publishedManifest(ctx, objects, b)
+	if err != nil {
 		if errors.Is(err, objstore.ErrNotFound) || errors.Is(err, paperbundle.ErrIntegrity) || errors.Is(err, paperbundle.ErrInvalid) {
-			return ParseBundle{}, false, nil
+			return ParseBundle{}, paperbundle.Manifest{}, false, nil
 		}
-		return ParseBundle{}, false, err
+		return ParseBundle{}, paperbundle.Manifest{}, false, err
 	}
-	return b, true, nil
+	return b, m, true, nil
 }
 
 func verifyPublishedBundle(ctx context.Context, objects objstore.Store, b ParseBundle) error {
+	_, err := publishedManifest(ctx, objects, b)
+	return err
+}
+
+func publishedManifest(ctx context.Context, objects objstore.Store, b ParseBundle) (paperbundle.Manifest, error) {
 	if err := requireParseProfile(b.Schema, b.SchemaVersion); err != nil {
-		return err
+		return paperbundle.Manifest{}, err
 	}
 	m, err := paperbundle.New(objects).VerifyBundle(ctx, b.PaperID, b.SourceID, b.RevisionID)
 	if err != nil {
-		return err
+		return paperbundle.Manifest{}, err
 	}
 	middle, _ := m.Member(m.MiddlePath)
 	if m.SourcePDFSHA256 != b.SourcePDFSHA256 || m.MiddlePath != b.MiddlePath || m.MarkdownPath != b.MarkdownPath ||
 		middle.SHA256 != b.ArtifactSha256 || b.ObjstoreKey != paperbundle.FileKey(b.PaperID, b.SourceID, b.RevisionID, m.MiddlePath) ||
 		b.ManifestKey != paperbundle.ManifestKey(b.PaperID, b.SourceID, b.RevisionID) {
-		return paperbundle.ErrIntegrity
+		return paperbundle.Manifest{}, paperbundle.ErrIntegrity
 	}
 	originalMiddle, err := readContentObject(ctx, objects, b.ObjstoreKey)
 	if err != nil {
-		return err
+		return paperbundle.Manifest{}, err
 	}
 	if paperbundle.SHA256(originalMiddle) != b.ArtifactSha256 {
-		return paperbundle.ErrIntegrity
+		return paperbundle.Manifest{}, paperbundle.ErrIntegrity
 	}
 	if err := verifyMiddleProfile(originalMiddle, b.Schema, b.SchemaVersion); err != nil {
-		return err
+		return paperbundle.Manifest{}, err
 	}
 	body, err := readContentObject(ctx, objects, b.ManifestKey)
 	if err != nil {
-		return err
+		return paperbundle.Manifest{}, err
 	}
 	if paperbundle.SHA256(body) != b.ManifestSHA256 {
-		return paperbundle.ErrIntegrity
+		return paperbundle.Manifest{}, paperbundle.ErrIntegrity
 	}
-	return nil
+	return m, nil
 }
 
 func scanParseBundle(row scanner) (ParseBundle, error) {

@@ -409,3 +409,30 @@ func TestContentReadDefaultLimit(t *testing.T) {
 		t.Fatalf("default limit not preserved: %d %+v", rec.Code, body)
 	}
 }
+
+type checkedCatalog struct {
+	*readTestCatalog
+	wrong bool
+}
+
+func (c *checkedCatalog) GetReadyParseManifest(ctx context.Context, objects objstore.Store, paperID, sourceID string) (registry.ParseBundle, paperbundle.Manifest, bool, error) {
+	b := c.bundles[c.current]
+	m, err := paperbundle.New(objects).VerifyBundle(ctx, paperID, sourceID, b.RevisionID)
+	if c.wrong {
+		m.SourceID = "src_different"
+	}
+	return b, m, err == nil, err
+}
+
+func TestReadingVerifiedManifest(t *testing.T) {
+	catalog, store, b := newReadingFixture(t)
+	c := &checkedCatalog{readTestCatalog: catalog}
+	got, m, found, err := readyReadingBundle(t.Context(), store, c, c.source)
+	if err != nil || !found || got.RevisionID != b.RevisionID || m.SourceID != c.source.SourceID || c.readyCalls != 0 {
+		t.Fatalf("manifest reuse: %v %v", found, err)
+	}
+	c.wrong = true
+	if _, _, ok, err := readyReadingBundle(t.Context(), store, c, c.source); ok || !errors.Is(err, paperbundle.ErrIntegrity) {
+		t.Fatalf("accepted wrong source: %v", err)
+	}
+}

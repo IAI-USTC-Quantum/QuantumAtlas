@@ -23,6 +23,34 @@ import (
 // requested member or a process-local Done snapshot. All object keys are derived
 // from and checked against the immutable paper/source/revision identities.
 func verifiedContentBundle(ctx context.Context, store objstore.Store, b registry.ParseBundle, src registry.PaperSource) (paperbundle.Manifest, error) {
+	return checkContentBundle(ctx, store, b, src, nil)
+}
+
+// A fully verified registry lookup already hashed the PDF and every member.
+// Keep checking publication pins and the renderer profile, without fetching
+// the entire inventory again. Explicit historical pins always verify afresh.
+func readyReadingBundle(ctx context.Context, store objstore.Store, catalog contentCatalog, src registry.PaperSource) (registry.ParseBundle, paperbundle.Manifest, bool, error) {
+	var b registry.ParseBundle
+	var m paperbundle.Manifest
+	var found bool
+	var err error
+	var checked *paperbundle.Manifest
+	if reader, ok := catalog.(interface {
+		GetReadyParseManifest(context.Context, objstore.Store, string, string) (registry.ParseBundle, paperbundle.Manifest, bool, error)
+	}); ok {
+		b, m, found, err = reader.GetReadyParseManifest(ctx, store, src.PaperID, src.SourceID)
+		checked = &m
+	} else {
+		b, found, err = catalog.GetReadyParseBundle(ctx, store, src.PaperID, src.SourceID)
+	}
+	if err != nil || !found {
+		return b, m, false, err
+	}
+	m, err = checkContentBundle(ctx, store, b, src, checked)
+	return b, m, err == nil, err
+}
+
+func checkContentBundle(ctx context.Context, store objstore.Store, b registry.ParseBundle, src registry.PaperSource, checked *paperbundle.Manifest) (paperbundle.Manifest, error) {
 	if store == nil {
 		return paperbundle.Manifest{}, &contentAccessError{Status: http.StatusServiceUnavailable, Detail: "content object store unavailable"}
 	}
@@ -35,12 +63,21 @@ func verifiedContentBundle(ctx context.Context, store objstore.Store, b registry
 	if !mineru.IsSupportedMiddleProfile(b.Schema, b.SchemaVersion) {
 		return paperbundle.Manifest{}, &contentAccessError{Status: http.StatusUnprocessableEntity, Detail: "published bundle has an unsupported Middle JSON profile"}
 	}
-	if _, err := paperbundle.New(store).ReadPDF(ctx, src.PaperID, src.SourceID, src.Sha256, src.SizeBytes); err != nil {
-		return paperbundle.Manifest{}, err
-	}
-	m, err := paperbundle.New(store).VerifyBundle(ctx, b.PaperID, b.SourceID, b.RevisionID)
-	if err != nil {
-		return m, err
+	var m paperbundle.Manifest
+	if checked != nil {
+		m = *checked
+		if m.PaperID != b.PaperID || m.SourceID != b.SourceID || m.RevisionID != b.RevisionID {
+			return m, paperbundle.ErrIntegrity
+		}
+	} else {
+		if _, err := paperbundle.New(store).ReadPDF(ctx, src.PaperID, src.SourceID, src.Sha256, src.SizeBytes); err != nil {
+			return paperbundle.Manifest{}, err
+		}
+		var err error
+		m, err = paperbundle.New(store).VerifyBundle(ctx, b.PaperID, b.SourceID, b.RevisionID)
+		if err != nil {
+			return m, err
+		}
 	}
 	middle, found := m.Member(m.MiddlePath)
 	if !found || m.SourcePDFSHA256 != src.Sha256 || m.MiddlePath != b.MiddlePath || m.MarkdownPath != b.MarkdownPath || middle.SHA256 != b.ArtifactSha256 {

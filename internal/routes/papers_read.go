@@ -180,15 +180,11 @@ func readyContent(re *core.RequestEvent, cfg *config.Config, store objstore.Stor
 		return rp, src, b, m, false, nil
 	}
 	var found bool
-	b, found, err = catalog.GetReadyParseBundle(ctx, store, rp.canonical, src.SourceID)
+	b, m, found, err = readyReadingBundle(ctx, store, catalog, src)
 	if err != nil {
 		return rp, src, b, m, true, contentBundleErrorResponse(re, err)
 	}
 	if found {
-		m, err = verifiedContentBundle(ctx, store, b, src)
-		if err != nil {
-			return rp, src, b, m, true, contentBundleErrorResponse(re, err)
-		}
 		return rp, src, b, m, false, nil
 	}
 	if !contentConverterAvailable(converter) {
@@ -198,15 +194,11 @@ func readyContent(re *core.RequestEvent, cfg *config.Config, store objstore.Stor
 	if job != nil && job.State == mineru.JobStateDone {
 		// A worker may have published between the first probe and EnsureSource.
 		// Process Done itself is never evidence of readiness.
-		b, found, err = catalog.GetReadyParseBundle(ctx, store, rp.canonical, src.SourceID)
+		b, m, found, err = readyReadingBundle(ctx, store, catalog, src)
 		if err != nil {
 			return rp, src, b, m, true, contentBundleErrorResponse(re, err)
 		}
 		if found {
-			m, err = verifiedContentBundle(ctx, store, b, src)
-			if err != nil {
-				return rp, src, b, m, true, contentBundleErrorResponse(re, err)
-			}
 			return rp, src, b, m, false, nil
 		}
 	}
@@ -308,16 +300,14 @@ func contentReadStatusHandler(re *core.RequestEvent, cfg *config.Config, store o
 	found := pinned != nil
 	if pinned != nil {
 		b = *pinned
+		_, err = verifiedContentBundle(ctx, store, b, src)
 	} else {
-		b, found, err = catalog.GetReadyParseBundle(ctx, store, rp.canonical, src.SourceID)
+		b, _, found, err = readyReadingBundle(ctx, store, catalog, src)
 	}
 	if err != nil {
 		return contentBundleErrorResponse(re, err)
 	}
 	if found {
-		if _, err := verifiedContentBundle(ctx, store, b, src); err != nil {
-			return contentBundleErrorResponse(re, err)
-		}
 		setBundleReadHeaders(re, b)
 		selection := url.Values{"source_id": {src.SourceID}, "revision": {b.RevisionID}}
 		for _, key := range []string{"page", "block", "limit"} {

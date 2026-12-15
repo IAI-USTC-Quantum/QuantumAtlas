@@ -16,6 +16,7 @@ import (
 	"path"
 	"sort"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/IAI-USTC-Quantum/QuantumAtlas/internal/objstore"
@@ -287,9 +288,35 @@ func (s *Store) VerifyBundle(ctx context.Context, paperID, sourceID, revisionID 
 	if len(pdf) == 0 || SHA256(pdf) != m.SourcePDFSHA256 {
 		return Manifest{}, ErrIntegrity
 	}
-	for _, f := range m.Files {
-		if err := s.verify(ctx, FileKey(paperID, sourceID, revisionID, f.Path), f.SizeBytes, f.SHA256); err != nil {
+	// A long paper can have hundreds of images. Bound parallel reads and
+	// wait for each batch before returning. A storage outage must not be
+	// mistaken for a repairable cache miss when multiple members fail.
+	const parallel = 8
+	for offset := 0; offset < len(m.Files); offset += parallel {
+		if err := ctx.Err(); err != nil {
 			return Manifest{}, err
+		}
+		batch := m.Files[offset:min(offset+parallel, len(m.Files))]
+		var failures [parallel]error
+		var wg sync.WaitGroup
+		for i, f := range batch {
+			wg.Go(func() {
+				failures[i] = s.verify(ctx, FileKey(paperID, sourceID, revisionID, f.Path), f.SizeBytes, f.SHA256)
+			})
+		}
+		wg.Wait()
+		var missing error
+		for _, err := range failures {
+			if err == nil {
+				continue
+			}
+			if !errors.Is(err, ErrIntegrity) && !errors.Is(err, objstore.ErrNotFound) {
+				return Manifest{}, err
+			}
+			missing = err
+		}
+		if missing != nil {
+			return Manifest{}, missing
 		}
 	}
 	return m, nil

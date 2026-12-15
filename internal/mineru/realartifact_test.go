@@ -80,16 +80,27 @@ func TestRealMinerUArtifact(t *testing.T) {
 		t.Fatalf("doc empty: pages=%d blocks=%d", doc.Pages, len(doc.Blocks))
 	}
 
-	// Page 1 block 1 is the document title in the observed artifacts;
-	// the 0-based page-block index must have been normalized to 1.
-	title, ok := doc.FindBlock(0, 1)
-	if !ok {
-		t.Fatal("page_idx=0 index=1 not found — real 0-based index not normalized to the public 1-based numbering")
-	}
-	if strings.TrimSpace(title.ContentText()) == "" {
-		t.Errorf("title block text empty (rich-content spans not concatenated?)")
-	}
+	// Native pipeline bundles may start at a nonzero producer index.
+	// Preserve gaps rather than assuming the first title is always block 1.
+	if doc.Schema == NativeMiddleSchema {
+		for _, block := range doc.Blocks {
+			index, ok := decodeBlockIndex(block.NativeIndex)
+			if !ok || block.Index != index+1 {
+				t.Fatalf("native index changed: %s -> %d", block.NativeIndex, block.Index)
+			}
+		}
+	} else {
+		// Page 1 block 1 is the document title in the observed artifacts;
+		// the 0-based page-block index must have been normalized to 1.
+		title, ok := doc.FindBlock(0, 1)
+		if !ok {
+			t.Fatal("page_idx=0 index=1 not found — real 0-based index not normalized to the public 1-based numbering")
+		}
+		if strings.TrimSpace(title.ContentText()) == "" {
+			t.Errorf("title block text empty (rich-content spans not concatenated?)")
+		}
 
+	}
 	// Every page/block the doc reports is exactly findable, and every
 	// index is >= 1.
 	for _, b := range doc.OrderedBlocks() {

@@ -220,3 +220,40 @@ func (s *tracingStore) PutWithOptions(ctx context.Context, key string, r io.Read
 	}
 	return n, err
 }
+
+type twoMemberFailures struct {
+	objstore.Store
+	missing, unavailable string
+}
+
+func (s *twoMemberFailures) Get(ctx context.Context, key string) (io.ReadCloser, objstore.ObjectInfo, error) {
+	switch key {
+	case s.missing:
+		return nil, objstore.ObjectInfo{}, objstore.ErrNotFound
+	case s.unavailable:
+		return nil, objstore.ObjectInfo{}, objstore.ErrUnavailable
+	}
+	return s.Store.Get(ctx, key)
+}
+
+func TestBundleConcurrentFailurePrecedence(t *testing.T) {
+	objects := localObjects(t)
+	in := inputFixture(t, objects)
+	m, err := New(objects).WriteBundle(t.Context(), in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := func(i int) string { return FileKey(m.PaperID, m.SourceID, m.RevisionID, m.Files[i].Path) }
+	faults := &twoMemberFailures{objects, key(0), key(1)}
+	verify := func() error {
+		_, err := New(faults).VerifyBundle(t.Context(), m.PaperID, m.SourceID, m.RevisionID)
+		return err
+	}
+	if err := verify(); !errors.Is(err, objstore.ErrUnavailable) {
+		t.Fatalf("must not trigger repair during outage: %v", err)
+	}
+	faults.unavailable = ""
+	if err := verify(); !errors.Is(err, objstore.ErrNotFound) {
+		t.Fatalf("missing: %v", err)
+	}
+}
