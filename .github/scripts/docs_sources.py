@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import re
 import subprocess
+import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
 LOCK = ROOT / "docsite/components.lock.json"
@@ -63,18 +65,80 @@ def checkout(transport: str) -> None:
     validate()
 
 
+# These exact components already shipped as public Sphinx sources. Pin
+# both the archive digest and the original Git identities. A changed lock
+# automatically switches CI back to the regular private checkouts.
+PUBLISHED = {
+    "qatlas-search": "6d3ae228dba90d5d12022c595371b0435c2e7701",
+    "qatlas-rag": "e25b274821f2862a3aa62e0eea2922cc97e4ab4d",
+}
+UI_DIGEST = "8cdb060ff4ef4f35cc6e6d0f70c27bf1173290f36fe9f38ad5eeb65954afa5d2"
+
+
+def can_restore(entries: list[dict]) -> bool:
+    return {e["name"]: e["sha"] for e in entries if e["name"] in PUBLISHED} == PUBLISHED
+
+
+def published_sources(restore: bool = False) -> dict[str, dict]:
+    root = component_root()
+    data = (root / "published.zip").read_bytes()
+    if hashlib.sha256(data).hexdigest() != UI_DIGEST:
+        raise ValueError("Published UI checksum mismatch")
+    entries = load_lock()
+    if not can_restore(entries):
+        raise ValueError("Published documentation does not match component lock")
+    result = {}
+    with zipfile.ZipFile(io.BytesIO(data)) as bundle:
+        records = json.loads(bundle.read("doc/_static/docs-build.json"))["components"]
+        for entry in entries:
+            name = entry["name"]
+            if name not in PUBLISHED:
+                continue
+            record, = [r for r in records if r["name"] == name]
+            if any(record[k] != v for k, v in entry.items()):
+                raise ValueError(f"Wrong published identity for {name}")
+            result[name] = record["files"]
+            if not restore:
+                continue
+            directory = root / name / "docs"
+            directory.mkdir(parents=True, exist_ok=False)
+            for relative, digest in record["files"].items():
+                if Path(relative).is_absolute() or ".." in Path(relative).parts:
+                    raise ValueError("Unsafe documentation member")
+                if relative.startswith("examples/scorers/"):
+                    member, = [m for m in bundle.namelist() if m.startswith("doc/_downloads/")
+                               and m.endswith("/" + Path(relative).name)]
+                else:
+                    member = f"doc/_sources/_collections/{name}/{relative}.txt"
+                content = bundle.read(member)
+                if hashlib.sha256(content).hexdigest() != digest:
+                    raise ValueError(f"Source mismatch for {name}/{relative}")
+                dest = directory / relative
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(content)
+    return result
+
+
 def validate() -> list[dict]:
     records = []
     root = component_root()
+    published = published_sources() if (root / "published.zip").is_file() else {}
     for entry in load_lock():
         repo = root / entry["name"]
-        if repo.is_symlink() or not (repo / ".git").is_dir():
-            raise ValueError(f"Missing checkout: {repo}; run docs_sources.py checkout first")
-        if git(repo, "rev-parse", "HEAD") != entry["sha"]:
-            raise ValueError(f"Wrong component SHA: {entry['name']}")
-        if git(repo, "status", "--porcelain", "--untracked-files=all", "--", "docs"):
-            raise ValueError(f"Modified component documentation: {entry['name']}")
-        for required in ("conf.py", "index.rst", "overview.md"):
+        snapshot = published.get(entry["name"])
+        if repo.is_symlink() or (repo / "docs").is_symlink():
+            raise ValueError(f"Symlink in documentation root: {repo}")
+        if snapshot is None:
+            if not (repo / ".git").is_dir():
+                raise ValueError(f"Missing checkout: {repo}; run docs_sources.py checkout first")
+            if git(repo, "rev-parse", "HEAD") != entry["sha"]:
+                raise ValueError(f"Wrong component SHA: {entry['name']}")
+            if git(repo, "status", "--porcelain", "--untracked-files=all", "--", "docs"):
+                raise ValueError(f"Modified component documentation: {entry['name']}")
+        required_files = ["index.rst", "overview.md"]
+        if snapshot is None:
+            required_files.append("conf.py")
+        for required in required_files:
             if not (repo / "docs" / required).is_file():
                 raise ValueError(f"Missing {entry['name']}/docs/{required}")
         files = {}
@@ -86,6 +150,8 @@ def validate() -> list[dict]:
                 raise ValueError(f"Symlinks are not documentation inputs: {item}")
             if item.is_file():
                 files[str(relative)] = hashlib.sha256(item.read_bytes()).hexdigest()
+        if snapshot is not None and files != snapshot:
+            raise ValueError(f"Modified published documentation: {entry['name']}")
         records.append({**entry, "files": files})
     return records
 
@@ -115,6 +181,7 @@ def main() -> None:
     fetch.add_argument("--transport", choices=("https", "ssh"), default="https")
     sub.add_parser("validate")
     sub.add_parser("ci-outputs")
+    sub.add_parser("restore-published")
     stamping = sub.add_parser("stamp")
     stamping.add_argument("output", type=Path)
     args = parser.parse_args()
@@ -122,7 +189,10 @@ def main() -> None:
         checkout(args.transport)
     elif args.command == "validate":
         print(json.dumps(validate(), ensure_ascii=False, indent=2))
+    elif args.command == "restore-published":
+        published_sources(restore=True)
     elif args.command == "ci-outputs":
+        print(f"published={str(can_restore(load_lock())).lower()}")
         for entry in load_lock():
             key = entry["name"].removeprefix("qatlas-")
             print(f"{key}_sha={entry['sha']}")

@@ -35,6 +35,21 @@ class DocsSourceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "build/"):
                 docs_sources.component_root()
 
+    def test_changed_component_needs_live_checkout(self):
+        entries = [{"name": name, "sha": sha} for name, sha in docs_sources.PUBLISHED.items()]
+        self.assertTrue(docs_sources.can_restore(entries))
+        entries[0]["sha"] = "a" * 40
+        self.assertFalse(docs_sources.can_restore(entries))
+
+    def test_bad_published_archive_fails_before_extraction(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "published.zip").write_bytes(b"wrong content")
+            with patch.object(docs_sources, "component_root", return_value=root):
+                with self.assertRaisesRegex(ValueError, "checksum mismatch"):
+                    docs_sources.published_sources(restore=True)
+            self.assertFalse((root / "qatlas-search").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,5 @@
 name: Checkout pinned component documentation
-description: Read components.lock.json and checkout all three exact component commits
+description: Verify locked documentation from Git checkouts or a published UI archive
 inputs:
   token:
     description: Read-only Contents token for qatlas-search and qatlas-rag
@@ -7,15 +7,6 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Require cross-repository read credentials
-      shell: bash
-      env:
-        DOCS_TOKEN: ${{ inputs.token }}
-      run: |
-        if [ -z "$DOCS_TOKEN" ]; then
-          echo '::error::Configure DOCS_READ_TOKEN on QuantumAtlas with Contents: read for qatlas-search and qatlas-rag. Fork PRs do not receive this secret.'
-          exit 1
-        fi
     - name: Read the immutable source lock
       id: refs
       shell: bash
@@ -26,7 +17,16 @@ runs:
         ref: ${{ steps.refs.outputs.cli_sha }}
         path: build/docs-components/qatlas-cli
         persist-credentials: false
+    - name: Restore unchanged Search and RAG documentation from the verified public release
+      if: steps.refs.outputs.published == 'true'
+      shell: bash
+      run: |
+        curl --fail --silent --show-error --location --retry 3 --max-time 120 \
+          https://github.com/IAI-USTC-Quantum/QuantumAtlas/releases/download/v0.38.0-rc.3/qatlasd_0.38.0-rc.3_web.zip \
+          --output build/docs-components/published.zip
+        python3 .github/scripts/docs_sources.py restore-published
     - uses: actions/checkout@v4
+      if: steps.refs.outputs.published != 'true'
       with:
         repository: IAI-USTC-Quantum/qatlas-search
         ref: ${{ steps.refs.outputs.search_sha }}
@@ -34,6 +34,7 @@ runs:
         token: ${{ inputs.token }}
         persist-credentials: false
     - uses: actions/checkout@v4
+      if: steps.refs.outputs.published != 'true'
       with:
         repository: IAI-USTC-Quantum/qatlas-rag
         ref: ${{ steps.refs.outputs.rag_sha }}
