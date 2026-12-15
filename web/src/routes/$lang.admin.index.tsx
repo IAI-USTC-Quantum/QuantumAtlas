@@ -133,7 +133,7 @@ function AdminPage() {
       </Panel>
 
       {isAdmin && (
-        <Panel title={lang === 'zh' ? '下载工作节点' : 'Downloader workers'} icon={Server}>
+        <Panel title={t('monitor.workers')} icon={Server}>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="text-sm text-muted-foreground">
               {lang === 'zh' ? '审批节点注册，管理任务分配并监控容量、浏览器、磁盘及错误。' : 'Approve registrations, control job leasing and monitor capacity, browser health, disk and errors.'}

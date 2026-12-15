@@ -206,7 +206,7 @@ export function Sidebar({
                 )}
               >
                 <Server className="size-4 shrink-0" />
-                {lang === 'zh' ? '下载工作节点' : 'Downloader workers'}
+                {t('admin:monitor.workers')}
               </Link>
             )}
           </>

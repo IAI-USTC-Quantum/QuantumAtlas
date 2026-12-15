@@ -464,13 +464,16 @@ export function useDownloaderSubmit() {
 
 // Admin-only worker health + lease/job snapshot. Keep polling even when idle
 // so newly registered pending workers appear without a page reload.
-export function useAdminDownloaderWorkers(enabled: boolean) {
+export function useAdminDownloaderWorkers(poll: boolean) {
   return useQuery({
     queryKey: ['admin-downloader-workers'],
-    queryFn: adminDownloaderWorkers,
-    enabled,
+    queryFn: ({ signal }) => adminDownloaderWorkers(signal),
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: poll,
+    refetchOnReconnect: poll,
     retry: false,
-    refetchInterval: enabled ? 10_000 : false,
+    refetchInterval: poll ? 10_000 : false,
   })
 }
 
@@ -493,13 +496,16 @@ export function useAdminDownloaderWorkerAction() {
 
 // MinerU scheduler snapshot (GET /api/admin/mineru/status). AdminGuard-ed;
 // polled every 10s while the pipelines page is open.
-export function useAdminMineruStatus(enabled: boolean) {
+export function useAdminMineruStatus(poll: boolean) {
   return useQuery({
     queryKey: ['admin-mineru-status'],
-    queryFn: (): Promise<AdminMineruStatusResponse> => adminMineruStatus(),
-    enabled,
+    queryFn: ({ signal }): Promise<AdminMineruStatusResponse> => adminMineruStatus(signal),
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: poll,
+    refetchOnReconnect: poll,
     retry: false,
-    refetchInterval: enabled ? 10_000 : false,
+    refetchInterval: poll ? 10_000 : false,
   })
 }
 
@@ -542,13 +548,18 @@ export function useAdminDeleteMineruToken() {
 // usePaperDetail), backing off to 10s when the pipeline is quiet.
 // Separate query key from useDownloaderJobs so the two pages keep their
 // own polling cadence.
-export function useAdminPipelineJobs(enabled: boolean) {
+export function useAdminPipelineJobs(poll: boolean) {
   return useQuery({
     queryKey: ['admin-pipeline-jobs'],
-    queryFn: (): Promise<DownloaderJobsResponse> => downloaderJobs(),
-    enabled,
+    queryFn: ({ signal }): Promise<DownloaderJobsResponse> => downloaderJobs(signal),
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnWindowFocus: poll,
+    refetchOnReconnect: poll,
     retry: false,
-    refetchInterval: (query) =>
-      query.state.data?.jobs.some((job) => job.active) ? 2_000 : 10_000,
+    refetchInterval: (query) => {
+      if (!poll) return false
+      return query.state.data?.jobs.some((job) => job.active) ? 2_000 : 10_000
+    },
   })
 }

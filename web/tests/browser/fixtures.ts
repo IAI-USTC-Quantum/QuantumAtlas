@@ -281,7 +281,7 @@ export const test = base.extend<Options & { api: ApiFixtures }>({
       // The papers list (/en|zh/papers) is included for the mock-mode list
       // walk-through and the language-switcher regression.
       const appDocument =
-        /^\/(?:en|zh)\/(?:papers(?:\/(?:markdown-paper-000[12]|qa_01m366bx7pt2k3rda8yg351mkp)(?:\/discussions)?)?|admin\/assets)\/?$/.test(url.pathname)
+        /^\/(?:en|zh)\/(?:papers(?:\/(?:markdown-paper-000[12]|qa_01m366bx7pt2k3rda8yg351mkp)(?:\/discussions)?)?|admin\/(?:assets|pipelines|downloader-workers))\/?$/.test(url.pathname)
       if (method === 'GET' && (staticAsset || readerStatic || appDocument || url.pathname === '/favicon.ico')) {
         await route.continue()
         return

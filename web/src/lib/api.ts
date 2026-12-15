@@ -17,8 +17,8 @@ export function authHeaders(): Record<string, string> {
   return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
-export async function getJson<T>(url: string): Promise<T> {
-  const response = await fetch(url, { headers: { ...authHeaders() } })
+export async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(url, { headers: { ...authHeaders() }, signal })
   if (!response.ok) {
     throw new Error(`${response.status} ${response.statusText}`)
   }
@@ -797,6 +797,7 @@ export type MineruStatus = {
   last_stop_reason?: string
   last_run?: {
     processed?: number
+    converted?: number
     succeeded?: number
     failed?: number
     skipped?: number
@@ -808,8 +809,8 @@ export type MineruStatus = {
 
 export type AdminMineruStatusResponse = MineruStatus
 
-export function adminMineruStatus(): Promise<AdminMineruStatusResponse> {
-  return getJson<AdminMineruStatusResponse>('/api/admin/mineru/status')
+export function adminMineruStatus(signal?: AbortSignal): Promise<AdminMineruStatusResponse> {
+  return getJson<AdminMineruStatusResponse>('/api/admin/mineru/status', signal)
 }
 
 // --- Admin: MinerU API token pool (GET/POST/DELETE /api/admin/mineru/tokens)
@@ -878,8 +879,8 @@ export type DownloaderEnrollment = {
   expires_at: string
 }
 
-export function adminDownloaderWorkers(): Promise<AdminDownloaderWorkersResponse> {
-  return getJson<AdminDownloaderWorkersResponse>('/api/admin/downloader/workers')
+export function adminDownloaderWorkers(signal?: AbortSignal): Promise<AdminDownloaderWorkersResponse> {
+  return getJson<AdminDownloaderWorkersResponse>('/api/admin/downloader/workers', signal)
 }
 
 export function adminDownloaderWorkerAction(
@@ -1068,8 +1069,8 @@ export function downloaderFetch(
 }
 
 // Requires the papers:read scope.
-export function downloaderJobs(): Promise<DownloaderJobsResponse> {
-  return getJson<DownloaderJobsResponse>('/api/downloader/jobs')
+export function downloaderJobs(signal?: AbortSignal): Promise<DownloaderJobsResponse> {
+  return getJson<DownloaderJobsResponse>('/api/downloader/jobs', signal)
 }
 
 // Persisted remote progress, also used by the admin snapshot. This public
