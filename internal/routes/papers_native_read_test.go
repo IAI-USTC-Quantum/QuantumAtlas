@@ -1,8 +1,10 @@
 package routes
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"io"
 	"net/url"
 	"os"
 	"strings"
@@ -21,10 +23,11 @@ func TestContentNativeProfileRoutesAndCursorPin(t *testing.T) {
 }
 
 func TestContentGenuineStandardProducerRoutesPreserveAllOriginalFiles(t *testing.T) {
-	archive, err := os.ReadFile("/home/timidly/qatlas-dev/realpaper/actual-standard-result.zip")
-	if os.IsNotExist(err) {
-		t.Skip("captured native standard ZIP is opt-in local fixture")
+	zipPath, pdfPath := os.Getenv("QATLAS_NATIVE_ZIP"), os.Getenv("QATLAS_NATIVE_PDF")
+	if zipPath == "" && pdfPath == "" {
+		t.Skip("set QATLAS_NATIVE_ZIP and QATLAS_NATIVE_PDF to check a captured native bundle")
 	}
+	archive, err := os.ReadFile(zipPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -32,11 +35,32 @@ func TestContentGenuineStandardProducerRoutesPreserveAllOriginalFiles(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	pdf, err := os.ReadFile("/home/timidly/qatlas-dev/realpaper/1605.01488.pdf")
+	pdf, err := os.ReadFile(pdfPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.MiddlePath != "layout.json" || len(result.Members) != 20 {
+	original, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for _, entry := range original.File {
+		if entry.FileInfo().IsDir() {
+			continue
+		}
+		r, err := entry.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(r)
+		r.Close()
+		got, ok := result.Members[entry.Name]
+		if err != nil || !ok || !bytes.Equal(got, data) {
+			t.Fatalf("original changed: %s", entry.Name)
+		}
+		count++
+	}
+	if result.MiddlePath != "layout.json" || len(result.Members) != count {
 		t.Fatalf("native originals changed %q %d", result.MiddlePath, len(result.Members))
 	}
 	nativeReadingRouteFixture(t, pdf, result.Members, result.MiddlePath, result.MarkdownPath)

@@ -106,7 +106,7 @@ func pinnedContentBundle(re *core.RequestEvent, cfg *config.Config, store objsto
 	if catalog == nil || store == nil {
 		return rp, src, b, m, true, contentBundleErrorResponse(re, &contentAccessError{Status: http.StatusServiceUnavailable, Detail: "content catalog or object store unavailable"})
 	}
-	ctx, cancel := objstore.ReadContext(re.Request.Context())
+	ctx, cancel := objstore.ContentContext(re.Request.Context())
 	defer cancel()
 	var status int
 	var detail string

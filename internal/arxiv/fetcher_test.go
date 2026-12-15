@@ -345,3 +345,17 @@ func sha256OfBytes(b []byte) string {
 	_, _ = h.Write(b)
 	return hex.EncodeToString(h.Sum(nil))
 }
+
+func TestForbiddenDOIPDFDoesNotRetry(t *testing.T) {
+	var n atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { n.Add(1); w.WriteHeader(403) }))
+	defer srv.Close()
+	f, err := New(Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = f.FetchURL(t.Context(), srv.URL+"/publisher.pdf")
+	if !errors.Is(err, ErrForbidden) || n.Load() != 1 {
+		t.Fatalf("unexpected result %v after %d attempts", err, n.Load())
+	}
+}

@@ -154,7 +154,7 @@ func TestRecordedMarkdownStorageFailure(t *testing.T) {
 				if body["code"] != "asset_store_unavailable" || body["retryable"] != true || rec.Header().Get("Retry-After") == "" || strings.Contains(rec.Body.String(), "private-storage-endpoint") {
 					t.Fatalf("retry/privacy contract: %v", body)
 				}
-				if s.deadline.IsZero() || time.Until(s.deadline) > objstore.ReadTimeout || conv.ensureCalls != 0 {
+				if s.deadline.IsZero() || time.Until(s.deadline) > objstore.ContentTimeout || conv.ensureCalls != 0 {
 					t.Fatal("outage unbounded or submitted inference")
 				}
 				s.getErr = nil

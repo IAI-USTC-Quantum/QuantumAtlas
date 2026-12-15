@@ -21,6 +21,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/IAI-USTC-Quantum/QuantumAtlas/internal/ingest"
@@ -213,18 +214,27 @@ func paperDetailHandler(re *core.RequestEvent, catalog paperCatalog, paperID str
 		}
 		assets = append(assets, entry)
 	}
+	// Registry identity and bibliographic completeness are independent.
+	metadataStatus := "complete"
+	if strings.TrimSpace(p.Title) == "" && len(p.Authors) == 0 && p.PublicationDate == "" {
+		metadataStatus = "missing"
+	} else if strings.TrimSpace(p.Title) == "" || len(p.Authors) == 0 || p.PublicationDate == "" {
+		metadataStatus = "partial"
+	}
 	return re.JSON(http.StatusOK, map[string]any{
-		"paper_id":    p.PaperID,
-		"status":      p.Status,
-		"arxiv_id":    p.ArxivID,
-		"doi":         p.DOI,
-		"openalex_id": p.OpenAlexID,
-		"paper_ref":   p.PaperRef,
-		"title":       p.Title,
-		"authors":     p.Authors,
-		"created_at":  p.CreatedAt.UTC().Format(time.RFC3339),
-		"updated_at":  p.UpdatedAt.UTC().Format(time.RFC3339),
-		"assets":      assets,
-		"acquisition": paperAcquisition(ctx, p, detail.Assets, ingester, converter),
+		"metadata_status":  metadataStatus,
+		"publication_date": p.PublicationDate,
+		"paper_id":         p.PaperID,
+		"status":           p.Status,
+		"arxiv_id":         p.ArxivID,
+		"doi":              p.DOI,
+		"openalex_id":      p.OpenAlexID,
+		"paper_ref":        p.PaperRef,
+		"title":            p.Title,
+		"authors":          p.Authors,
+		"created_at":       p.CreatedAt.UTC().Format(time.RFC3339),
+		"updated_at":       p.UpdatedAt.UTC().Format(time.RFC3339),
+		"assets":           assets,
+		"acquisition":      paperAcquisition(ctx, p, detail.Assets, ingester, converter),
 	})
 }

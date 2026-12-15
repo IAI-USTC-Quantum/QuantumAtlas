@@ -83,6 +83,8 @@ var (
 	// ErrUpstream wraps any transport / 5xx error that exhausted
 	// retries.
 	ErrUpstream = errors.New("arxiv: upstream error")
+	// ErrForbidden applies to the supplied PDF location, including DOI URLs.
+	ErrForbidden = errors.New("PDF upstream HTTP 403")
 )
 
 // Result is what Fetch returns on success. Body is a *bytes.Reader so
@@ -237,7 +239,7 @@ func (f *Fetcher) fetch(ctx context.Context, url string) (*Result, error) {
 		lastErr = err
 
 		// Fatal — don't retry.
-		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrTooLarge) || errors.Is(err, ErrNotPDF) {
+		if errors.Is(err, ErrNotFound) || errors.Is(err, ErrTooLarge) || errors.Is(err, ErrNotPDF) || errors.Is(err, ErrForbidden) {
 			return nil, err
 		}
 		// Context killed mid-flight — propagate without further retry.
@@ -290,6 +292,8 @@ func (f *Fetcher) doOnce(ctx context.Context, url string) (*Result, time.Duratio
 	defer resp.Body.Close()
 
 	switch {
+	case resp.StatusCode == http.StatusForbidden:
+		return nil, 0, ErrForbidden
 	case resp.StatusCode == http.StatusNotFound:
 		return nil, 0, ErrNotFound
 	case resp.StatusCode == http.StatusTooManyRequests:

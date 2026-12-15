@@ -41,7 +41,7 @@ func contentPDFHandler(re *core.RequestEvent, cfg *config.Config, store objstore
 	if !contentAccessEnabled(cfg) {
 		return re.JSON(http.StatusNotFound, map[string]string{"detail": "paper access disabled"})
 	}
-	ctx, cancel := objstore.ReadContext(re.Request.Context())
+	ctx, cancel := objstore.ContentContext(re.Request.Context())
 	defer cancel()
 	q := re.Request.URL.Query()
 	rp, src, err := sourceForAccess(ctx, store, catalog, requestedID, q.Get("source_id"), q.Get("version"))
@@ -72,7 +72,9 @@ func contentPDFHandler(re *core.RequestEvent, cfg *config.Config, store objstore
 					status = http.StatusNotFound
 				}
 			}
-			re.Response.Header().Set("Retry-After", "2")
+			if !errors.Is(job.ErrKind, mineru.ErrFatal) {
+				re.Response.Header().Set("Retry-After", "2")
+			}
 			body["status_url"] = contentPDFStatusURL(re)
 			return re.JSON(status, body)
 		}
@@ -94,7 +96,7 @@ func contentPDFStatusHandler(re *core.RequestEvent, cfg *config.Config, store ob
 	if !contentAccessEnabled(cfg) {
 		return re.JSON(http.StatusNotFound, map[string]string{"detail": "paper access disabled"})
 	}
-	ctx, cancel := objstore.ReadContext(re.Request.Context())
+	ctx, cancel := objstore.ContentContext(re.Request.Context())
 	defer cancel()
 	q := re.Request.URL.Query()
 	rp, src, err := sourceForAccess(ctx, store, catalog, requestedID, q.Get("source_id"), q.Get("version"))
@@ -231,6 +233,9 @@ func contentPDFStatusURL(re *core.RequestEvent) string {
 }
 func contentPDFJobBody(requested string, rp resolvedPaper, job *mineru.Job) map[string]any {
 	body := snapshotBody(requested, job)
+	if job.State == mineru.JobStateFailed {
+		addJobFailure(body, job)
+	}
 	delete(body, "convert")
 	delete(body, "markdown_url")
 	body["paper_id"] = rp.canonical

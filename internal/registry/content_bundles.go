@@ -243,15 +243,15 @@ func registerFrozenPaperSource(ctx context.Context, tx contentTx, objects objsto
 		if err != nil {
 			return PaperSource{}, err
 		}
-	}
-	if err != nil {
+	} else if err != nil {
 		return PaperSource{}, catalogUnavailable("registry: lookup source identity", err)
-	}
-	// Existing location hits and already frozen imports both go through exact
-	// byte verification before a mapping can become visible.
-	src, err = freezePaperSource(ctx, tx, objects, src)
-	if err != nil {
-		return PaperSource{}, err
+	} else {
+		// Only a location hit still needs freezing. registerPDFBytes already
+		// verified persisted bytes under this same paper lock.
+		src, err = freezePaperSource(ctx, tx, objects, src)
+		if err != nil {
+			return PaperSource{}, err
+		}
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO paper_source_imports (paper_id, legacy_key, source_id)
  VALUES ($1,$2,$3) ON CONFLICT (paper_id, legacy_key) DO NOTHING`, paperID, legacyPDFKey, src.SourceID)

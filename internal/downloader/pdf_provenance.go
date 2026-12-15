@@ -164,6 +164,18 @@ func provenanceFrontMatterTitle(text, expected string) bool {
 			break
 		}
 	}
+	// Scientific Data puts the OPEN badge and Data Descriptor label in
+	// the margin between two title lines in pdftotext -layout. Accept
+	// only this specific interruption and still compare the entire title.
+	if len(lines) > 0 && lines[0] == "www nature com scientificdata" {
+		for i := 1; i+1 < len(lines); i++ {
+			if lines[i] == "open" {
+				if rest, ok := strings.CutPrefix(lines[i+1], "data descriptor "); ok && lines[i-1]+" "+rest == expected {
+					return true
+				}
+			}
+		}
+	}
 	for start := range lines {
 		// Match whole contiguous lines, not a substring of a sentence. Five
 		// wrapped title lines allows ordinary two-column publisher layouts.

@@ -396,3 +396,27 @@ func TestAPI_PapersQAAssetEndpointsResolveThroughCatalog(t *testing.T) {
 		}
 	}
 }
+
+func TestPaperMetadataCompleteness(t *testing.T) {
+	c := newFakePaperCatalog()
+	p := &registry.Paper{PaperID: "qa_bib", Status: "ready"}
+	c.papers[p.PaperID] = &registry.PaperDetail{Paper: p}
+	for _, want := range []string{"missing", "partial", "complete"} {
+		if want == "partial" {
+			p.Title = "Example"
+		}
+		if want == "complete" {
+			p.Authors = []string{"A. Author"}
+			p.PublicationDate = "2017-01-23"
+		}
+		rec := httptest.NewRecorder()
+		re := newTestReqEvent(httptest.NewRequest("GET", "/api/papers/qa_bib", nil), rec)
+		if err := paperDetailHandler(re, c, p.PaperID, nil, nil); err != nil {
+			t.Fatal(err)
+		}
+		var b map[string]any
+		if json.Unmarshal(rec.Body.Bytes(), &b) != nil || b["metadata_status"] != want || b["publication_date"] != p.PublicationDate || b["status"] != "ready" {
+			t.Fatalf("detail = %s", rec.Body)
+		}
+	}
+}

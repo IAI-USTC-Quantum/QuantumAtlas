@@ -84,18 +84,19 @@ type PaperRef struct {
 
 // Paper projects one papers row.
 type Paper struct {
-	PaperID    string
-	ArxivID    string
-	DOI        string
-	OpenAlexID string
-	TitleHash  string
-	Title      string
-	Authors    []string
-	Status     string
-	PaperRef   string
-	ExternalID string
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	PaperID         string
+	ArxivID         string
+	DOI             string
+	OpenAlexID      string
+	TitleHash       string
+	Title           string
+	Authors         []string
+	PublicationDate string
+	Status          string
+	PaperRef        string
+	ExternalID      string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
 }
 
 // Stats holds aggregate registry counters by lifecycle status.
@@ -441,10 +442,11 @@ func (s *Store) Get(ctx context.Context, paperID string) (p *Paper, found bool, 
 	)
 	err = s.pool.QueryRow(ctx, `
 		SELECT paper_id, arxiv_id, doi, openalex_id, title_hash, title,
-		       coalesce(authors, '{}'), status, paper_ref, created_at, updated_at, coalesce(external_id, '')
+		       coalesce(authors, '{}'), status, paper_ref, created_at, updated_at, coalesce(external_id, ''),
+               coalesce(to_char(publication_date, 'YYYY-MM-DD'), '')
 		FROM papers WHERE paper_id = $1`, paperID,
 	).Scan(&row.PaperID, &arxiv, &doi, &openalex, &titleHash, &title,
-		&row.Authors, &row.Status, &paperRef, &row.CreatedAt, &row.UpdatedAt, &row.ExternalID)
+		&row.Authors, &row.Status, &paperRef, &row.CreatedAt, &row.UpdatedAt, &row.ExternalID, &row.PublicationDate)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, false, nil
 	}

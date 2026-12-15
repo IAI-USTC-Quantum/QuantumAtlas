@@ -27,7 +27,7 @@ func frozenPaperStatus(ctx context.Context, catalog contentCatalog, store objsto
 		e.State, e.Error = "unavailable", "asset storage unavailable; retry shortly"
 		return e
 	}
-	ctx, cancel := objstore.ReadContext(ctx)
+	ctx, cancel := objstore.ContentContext(ctx)
 	defer cancel()
 	d, found, err := catalog.GetWithAssets(ctx, rp.canonical)
 	if err != nil {
@@ -74,7 +74,7 @@ func frozenPaperStatus(ctx context.Context, catalog contentCatalog, store objsto
 		}
 		if converter != nil {
 			if job, ok := converter.LookupSource(rp.canonical, src.SourceID); ok && job.State != mineru.JobStateDone {
-				e.State, e.Phase = string(job.State), string(job.Phase)
+				e.applyJob(job)
 			}
 		}
 		return e
@@ -94,7 +94,21 @@ func frozenPaperStatus(ctx context.Context, catalog contentCatalog, store objsto
 		}
 		e.PdfReady = exists && (a.PDFSize <= 0 || info.Size == a.PDFSize)
 	}
+	if !e.PdfReady && converter != nil {
+		if job, ok := lookupContentPDFFetch(ctx, catalog, converter, rp, requested, ""); ok && job != nil && job.State != mineru.JobStateDone {
+			e.applyJob(job)
+		}
+	}
 	return e
+}
+
+// No raw upstream errors in batch status. These may contain private URLs.
+func (e *paperStatusEntry) applyJob(job *mineru.Job) {
+	e.State, e.Phase = string(job.State), string(job.Phase)
+	if job.State == mineru.JobStateFailed {
+		e.Kind = jobKindLabel(job.ErrKind)
+		e.Code, e.SourceType, e.Error = jobFailureInfo(job)
+	}
 }
 
 // Select the same semantic edition as content access, without freezing or

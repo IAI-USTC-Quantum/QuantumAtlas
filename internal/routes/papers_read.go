@@ -10,7 +10,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/IAI-USTC-Quantum/QuantumAtlas/internal/arxiv"
 	"github.com/IAI-USTC-Quantum/QuantumAtlas/internal/config"
+	"github.com/IAI-USTC-Quantum/QuantumAtlas/internal/downloader"
 	"github.com/IAI-USTC-Quantum/QuantumAtlas/internal/mineru"
 	"github.com/IAI-USTC-Quantum/QuantumAtlas/internal/objstore"
 	"github.com/IAI-USTC-Quantum/QuantumAtlas/internal/paperbundle"
@@ -89,7 +91,7 @@ func selectReadingSource(re *core.RequestEvent, cfg *config.Config, store objsto
 		sourceID, revision = identity.SourceID, identity.Revision
 		pin = &identity
 	}
-	ctx, cancel := objstore.ReadContext(re.Request.Context())
+	ctx, cancel := objstore.ContentContext(re.Request.Context())
 	defer cancel()
 	if revision != "" {
 		var status int
@@ -139,7 +141,7 @@ func readyContent(re *core.RequestEvent, cfg *config.Config, store objstore.Stor
 	if handled {
 		return
 	}
-	ctx, cancel := objstore.ReadContext(re.Request.Context())
+	ctx, cancel := objstore.ContentContext(re.Request.Context())
 	defer cancel()
 	if err != nil {
 		acquirer, ok := converter.(contentIntentConverter)
@@ -282,7 +284,7 @@ func contentReadStatusHandler(re *core.RequestEvent, cfg *config.Config, store o
 	if handled {
 		return err
 	}
-	ctx, cancel := objstore.ReadContext(re.Request.Context())
+	ctx, cancel := objstore.ContentContext(re.Request.Context())
 	defer cancel()
 	if err != nil {
 		if rp.requested == "" {
@@ -295,7 +297,6 @@ func contentReadStatusHandler(re *core.RequestEvent, cfg *config.Config, store o
 				}
 				if job.State == mineru.JobStateFailed {
 					body := contentJobBody(rp, src, job)
-					body["detail"] = errString(job.Err)
 					return re.JSON(http.StatusOK, body)
 				}
 				return contentPendingResponse(re, rp, src, job)
@@ -338,7 +339,6 @@ func contentReadStatusHandler(re *core.RequestEvent, cfg *config.Config, store o
 	if job.State == mineru.JobStateFailed {
 		body := contentJobBody(rp, src, job)
 		body["state"] = "failed"
-		body["detail"] = errString(job.Err)
 		return re.JSON(http.StatusOK, body)
 	}
 	return contentPendingResponse(re, rp, src, job)
@@ -349,10 +349,48 @@ func supportedBundleRenderer(bundle registry.ParseBundle) string {
 	return version
 }
 
+func jobFailureInfo(job *mineru.Job) (code, source, detail string) {
+	if job.Phase == mineru.PhaseErrorFetching {
+		source = "arxiv"
+		if isDOICandidate(job.Canonical) {
+			source = "doi"
+		}
+		switch {
+		case errors.Is(job.Err, arxiv.ErrForbidden):
+			return "pdf_forbidden", source, "PDF upstream HTTP 403"
+		case errors.Is(job.Err, downloader.ErrPDFIdentityUnproven):
+			return "pdf_identity_unproven", source, "PDF ownership could not be proven"
+		case errors.Is(job.Err, mineru.ErrNoDOISource), errors.Is(job.Err, objstore.ErrNotFound):
+			return "pdf_not_found", source, "no PDF available for this source"
+		}
+		return "pdf_fetch_failed", source, "PDF acquisition failed"
+	}
+	var upstream *mineru.Error
+	if errors.As(job.Err, &upstream) {
+		switch upstream.Code {
+		case "A0211", "A0202", "invalid_api_key":
+			return "mineru_auth_failed", "mineru", "MinerU authentication failed; operator action required"
+		case "parsing_failed":
+			return "parsing_failed", "mineru", "MinerU could not parse this PDF"
+		}
+	}
+	return "conversion_failed", "mineru", "content conversion failed"
+}
+
+func addJobFailure(body map[string]any, job *mineru.Job) {
+	code, source, detail := jobFailureInfo(job)
+	body["code"], body["source_type"], body["kind"] = code, source, jobKindLabel(job.ErrKind)
+	body["retryable"] = errors.Is(job.ErrKind, mineru.ErrRetryable) || errors.Is(job.ErrKind, mineru.ErrDailyLimit)
+	body["detail"] = detail
+}
+
 func contentJobBody(rp resolvedPaper, src registry.PaperSource, job *mineru.Job) map[string]any {
 	body := map[string]any{"paper_id": rp.canonical, "source_id": src.SourceID, "source_sha256": src.Sha256, "revision": "", "state": "pending", "ready": false, "md_ready": false, "pdf_ready": src.SourceID != "" && src.Sha256 != ""}
 	if job != nil {
 		body["revision"] = job.RevisionID
+		if job.State == mineru.JobStateFailed {
+			addJobFailure(body, job)
+		}
 		if job.State != mineru.JobStateDone {
 			body["state"] = string(job.State)
 			body["phase"] = string(job.Phase)
@@ -399,13 +437,18 @@ func contentJobFailure(re *core.RequestEvent, src registry.PaperSource, job *min
 	}
 	status := http.StatusBadGateway
 	if errors.Is(job.Err, mineru.ErrNoDOISource) || errors.Is(job.Err, objstore.ErrNotFound) {
-		return re.JSON(http.StatusNotFound, map[string]any{"paper_id": src.PaperID, "source_id": src.SourceID, "state": "failed", "ready": false, "md_ready": false, "pdf_ready": false, "detail": errString(job.Err)})
-	}
-	if errors.Is(job.ErrKind, mineru.ErrDailyLimit) || errors.Is(job.ErrKind, mineru.ErrRetryable) || errors.Is(job.ErrKind, mineru.ErrFatal) {
+		status = http.StatusNotFound
+	} else if errors.Is(job.ErrKind, mineru.ErrDailyLimit) || errors.Is(job.ErrKind, mineru.ErrRetryable) || errors.Is(job.ErrKind, mineru.ErrFatal) {
 		status = http.StatusServiceUnavailable
-		re.Response.Header().Set("Retry-After", "5")
+		if !errors.Is(job.ErrKind, mineru.ErrFatal) {
+			re.Response.Header().Set("Retry-After", "5")
+		}
 	}
-	return re.JSON(status, map[string]any{"paper_id": src.PaperID, "source_id": src.SourceID, "state": "failed", "ready": false, "md_ready": false, "pdf_ready": src.SourceID != "" && src.Sha256 != "", "detail": errString(job.Err), "kind": jobKindLabel(job.ErrKind)})
+	paper := src.PaperID
+	if paper == "" {
+		paper = job.PaperID
+	}
+	return re.JSON(status, contentJobBody(resolvedPaper{canonical: paper}, src, job))
 }
 func readingErrorResponse(re *core.RequestEvent, err error) error {
 	switch {

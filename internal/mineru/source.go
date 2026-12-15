@@ -107,7 +107,7 @@ func (c *Converter) EnsureSource(ctx context.Context, paperID, sourceID string) 
 	if !c.cfg.PaperAccessEnabled {
 		return sourceFailure(paperID, sourceID, &Error{Msg: "paper access disabled", Kind: ErrFatal})
 	}
-	readCtx, cancel := objstore.ReadContext(ctx)
+	readCtx, cancel := objstore.ContentContext(ctx)
 	src, err := c.EnsureFrozenSource(readCtx, paperID, sourceID)
 	if err != nil {
 		cancel()

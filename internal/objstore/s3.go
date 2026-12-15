@@ -292,28 +292,18 @@ func (s *S3Store) PutWithOptions(ctx context.Context, key string, r io.Reader, s
 	return info.Size, nil
 }
 
-// Get opens key for reading. Returns ErrNotFound when key doesn't
-// exist; minio-go returns this as an ErrorResponse with code
-// "NoSuchKey", so we re-wrap so callers can use IsNotFound consistently
-// across backends.
+// Get uses one streaming GET so size, ETag and bytes come from the same
+// response. A separate HEAD doubles round trips for every bundle member.
 func (s *S3Store) Get(ctx context.Context, key string) (io.ReadCloser, ObjectInfo, error) {
 	if err := validateKey(key); err != nil {
 		return nil, ObjectInfo{}, err
 	}
-	obj, err := s.client.GetObject(ctx, s.bucket, key, minio.GetObjectOptions{})
+	obj, stat, _, err := (minio.Core{Client: s.client}).GetObject(ctx, s.bucket, key, minio.GetObjectOptions{})
 	if err != nil {
-		return nil, ObjectInfo{}, fmt.Errorf("objstore: get %s: %w", key, err)
-	}
-	// minio-go's GetObject is lazy — it doesn't HEAD until you Read or
-	// Stat. Stat() here so we can return ErrNotFound up-front instead
-	// of after the caller already wrapped the reader in io.Copy.
-	stat, err := obj.Stat()
-	if err != nil {
-		_ = obj.Close()
 		if isNoSuchKey(err) {
 			return nil, ObjectInfo{}, ErrNotFound
 		}
-		return nil, ObjectInfo{}, fmt.Errorf("objstore: stat %s after get: %w", key, err)
+		return nil, ObjectInfo{}, fmt.Errorf("objstore: get %s: %w", key, err)
 	}
 	return obj, ObjectInfo{
 		Key:         key,

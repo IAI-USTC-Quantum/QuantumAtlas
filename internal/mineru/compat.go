@@ -40,7 +40,7 @@ func (c *Converter) ResolveFrozenCanonicalSource(ctx context.Context, canonical 
 	if _, err := paperassets.Parse(canonical); err != nil {
 		return registry.PaperSource{}, &Error{Msg: "invalid arXiv ID", Kind: ErrFatal}
 	}
-	readCtx, cancel := objstore.ReadContext(ctx)
+	readCtx, cancel := objstore.ContentContext(ctx)
 	defer cancel()
 	src, _, err := c.canonicalSource(readCtx, canonical, false)
 	return src, err
@@ -56,7 +56,7 @@ func (c *Converter) ResolveFrozenDOISource(ctx context.Context, doi string) (reg
 	if !ok {
 		return registry.PaperSource{}, &Error{Msg: "invalid DOI", Kind: ErrFatal}
 	}
-	readCtx, cancel := objstore.ReadContext(ctx)
+	readCtx, cancel := objstore.ContentContext(ctx)
 	defer cancel()
 	src, _, err := c.canonicalSource(readCtx, norm, true)
 	return src, err
@@ -110,11 +110,13 @@ func (c *Converter) canonicalSource(ctx context.Context, id string, doi bool) (r
 	}
 	var key string
 	var exists bool
+	probe, cancel := objstore.ReadContext(ctx)
+	defer cancel()
 	if doi {
 		key = paperassets.DOIAssetKey("pdf", id)
-		_, exists, err = c.store.Stat(ctx, key)
+		_, exists, err = c.store.Stat(probe, key)
 	} else {
-		key, _, exists, err = paperassets.LocateAssetByID(ctx, c.store, "pdf", id)
+		key, _, exists, err = paperassets.LocateAssetByID(probe, c.store, "pdf", id)
 	}
 	if err != nil {
 		return registry.PaperSource{}, paperID, err
@@ -152,7 +154,7 @@ func (c *Converter) ensureCanonical(ctx context.Context, id, oaURL string, doi, 
 	if doi {
 		alias = doiJobKey(id)
 	}
-	readCtx, cancel := objstore.ReadContext(ctx)
+	readCtx, cancel := objstore.ContentContext(ctx)
 	src, paperID, err := c.canonicalSource(readCtx, id, doi)
 	cancel()
 	if err == nil {
@@ -319,7 +321,9 @@ func (c *Converter) registerFreshPDF(ctx context.Context, paperID, origin string
 
 func (c *Converter) finishFetchFailure(key string, err error) {
 	c.counters.ArxivFetchFailed.Add(1)
-	if errors.Is(err, arxiv.ErrNotFound) || errors.Is(err, arxiv.ErrNotPDF) || errors.Is(err, arxiv.ErrTooLarge) {
+	if errors.Is(err, arxiv.ErrForbidden) {
+		err = errors.Join(ErrFatal, err)
+	} else if errors.Is(err, arxiv.ErrNotFound) || errors.Is(err, arxiv.ErrNotPDF) || errors.Is(err, arxiv.ErrTooLarge) {
 		err = &Error{Msg: err.Error(), Kind: ErrFatal}
 	}
 	kind, cooldown := c.classifyFailure(err)

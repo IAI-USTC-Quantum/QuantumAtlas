@@ -44,6 +44,9 @@ type paperStatusEntry struct {
 	Phase       string `json:"phase"`
 	State       string `json:"state"`
 	Error       string `json:"error"`
+	Code        string `json:"code,omitempty"`
+	Kind        string `json:"kind,omitempty"`
+	SourceType  string `json:"source_type,omitempty"`
 }
 
 // paperStatusBatchHandler answers GET /api/papers/status/batch?ids=...

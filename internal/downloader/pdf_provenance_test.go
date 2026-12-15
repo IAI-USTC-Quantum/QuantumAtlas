@@ -215,3 +215,20 @@ func TestPDFProvenanceFailClosedAndBounded(t *testing.T) {
 		})
 	}
 }
+
+func TestScientificDataMarginBetweenTitleLines(t *testing.T) {
+	const front = "www.nature.com/scientificdata\n  PTB-XL, a large publicly available\n  OPEN\nData Descriptor electrocardiography dataset\nAuthors"
+	title := normalizeProvenanceTitle("PTB-XL, a large publicly available electrocardiography dataset")
+	if !provenanceFrontMatterTitle(front, title) {
+		t.Fatal("rejected exact publisher title")
+	}
+	for _, wrong := range []string{
+		strings.Replace(front, "PTB-XL", "PTB", 1), strings.Replace(front, "electrocardiography", "clinical", 1),
+		strings.Replace(front, "OPEN", "OTHER", 1), strings.Replace(front, "PTB-XL", "References\nPTB-XL", 1),
+		strings.Replace(front, "scientificdata", "other", 1),
+	} {
+		if provenanceFrontMatterTitle(wrong, title) {
+			t.Errorf("accepted %q", wrong)
+		}
+	}
+}

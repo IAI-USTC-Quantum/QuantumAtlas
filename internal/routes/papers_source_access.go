@@ -304,7 +304,9 @@ func sourceForAccess(ctx context.Context, store objstore.Store, catalog contentC
 			return freeze(src)
 		}
 	}
-	_, exists, err := store.Stat(ctx, legacyKey)
+	probe, cancel := objstore.ReadContext(ctx)
+	defer cancel()
+	_, exists, err := store.Stat(probe, legacyKey)
 	if err != nil {
 		return rp, zero, err
 	}
@@ -313,7 +315,7 @@ func sourceForAccess(ctx context.Context, store objstore.Store, catalog contentC
 		if wantVersion > 0 {
 			id = fmt.Sprintf("%sv%d", registry.NormalizeArxivID(arxivID), wantVersion)
 		}
-		legacyKey, _, exists, err = paperassets.LocateAssetByID(ctx, store, "pdf", id)
+		legacyKey, _, exists, err = paperassets.LocateAssetByID(probe, store, "pdf", id)
 		if err != nil {
 			return rp, zero, err
 		}
