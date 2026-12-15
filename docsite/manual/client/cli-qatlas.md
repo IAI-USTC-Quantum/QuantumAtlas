@@ -352,6 +352,11 @@ qatlas auth token  [-s | --server-url <URL>]
 
 ---
 
+## 论文检索
+
+从 0.39.1 起，登录主站即可执行 `qatlas search "quantum phase estimation" --limit 5`。
+支持 DOI、arXiv 和 `qa_…` 编号，`--json` 输出可供脚本处理。详见 [CLI 检索指南](../../guide/cli.rst)。
+
 ## 插件命令（独立仓库提供）
 
 `qatlas` 的部分顶层命令由独立插件包提供（entry-point 组 `qatlas.plugins`
@@ -359,7 +364,7 @@ qatlas auth token  [-s | --server-url <URL>]
 
 | 命令 | 插件包 | 说明 |
 |---|---|---|
-| `qatlas search` | qatlas-search | 多源论文搜索（agentic 微服务，含本地语义检索 backend）|
+| `qatlas search --direct` | qatlas-search | 可选的本地直连与本地评分 |
 | `qatlas rag` | qatlas-rag | 直接查询 qatlas-rag 语义检索服务（`POST /v1/retrieve`），支持 `--server` / `--token` / `--max-results` / `--json` |
 | `qatlas match` | qatlas-match | 论文身份高精度匹配：判定 qatlas-id / DOI / arXiv / OpenAlex / URL / 标题是否已入库并返回统一 `qa_…` id（标题必须每个单词都匹配；`--author` / `--year` 消歧，`--json`、部署机 `--direct`）|
 

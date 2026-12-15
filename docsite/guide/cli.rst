@@ -48,13 +48,14 @@
 因此上面的 pip 流程会重新安装客户端。迁移不需要删除现有客户端
 ``config.yaml`` 或 ``hosts.yml``；请保留配置与登录凭据。
 
-默认线上实例为 https://qatlas.hfnl.app.chenzhaoyun.com/ （本文档即由它提供）。
+默认线上实例为 https://qatlas.chenzhaoyun.com/ （本文档即由它提供）。
 首次使用：
 
 .. code-block:: bash
 
-   qatlas config set server_url https://qatlas.hfnl.app.chenzhaoyun.com
-   qatlas auth login            # 浏览器批准后 PAT 自动落盘
+   qatlas config set server_url https://qatlas.chenzhaoyun.com
+   qatlas auth login            # 在浏览器中批准 papers:read
+   qatlas search "quantum phase estimation" --limit 5
 
 命令总览
 --------
@@ -69,6 +70,8 @@
      - 管理客户端配置文件（``~/.config/qatlas/config.yaml``，YAML 唯一配置源）
    * - ``qatlas auth``
      - 管理各服务器的 PAT / 会话令牌（``login`` 走 OAuth Device Flow）
+   * - ``qatlas search``
+     - 检索论文、按来源查看命中、用作者和年份等条件筛选
    * - ``qatlas paper``
      - 从服务器取论文资产：``get markdown`` / ``get images`` /
        ``get metadata`` / ``status`` / ``mineru-lease``；目录检索
@@ -90,11 +93,8 @@
 
 qatlas-cli 覆盖用户侧「搜论文 → 拿内容 → 做贡献」的完整工作流：
 
-- **论文搜索**：插件 ``qatlas search``。一条查询 fan-out 到 arXiv /
-  OpenAlex / Semantic Scholar / Crossref / PubMed / Europe PMC / DBLP /
-  DOAJ / OpenAIRE / 本站 catalog 等学术源，融合成单一排序结果；四种形态
-  ——默认 agentic（经 qatlasd，含可选 LLM 结论与用量计量）、``--direct``
-  本地自带 key 直跑、``survey`` 规则化综述检索、``multi`` 逐平台原始结果。
+- **论文搜索**：从 0.39.1 起，``qatlas-cli`` 内置服务端检索，登录后即可查找论文。
+  普通检索、按来源查看结果和按条件调研默认关闭 AI。
   详细用法见下文 `论文搜索（qatlas search）`_。
 - **论文获取**：``paper get markdown``（缓存未命中自动触发服务端抓取 +
   MinerU 转换，LRO 轮询到完成）、``paper get images``（插图 zip）、
@@ -118,7 +118,7 @@ qatlas-cli 覆盖用户侧「搜论文 → 拿内容 → 做贡献」的完整�
 （``GET /api/papers/{id}/pdf`` 恒 410），因此没有 ``paper get pdf`` 子命令。
 论文 PDF 由服务端 Robust Downloader 归档进对象存储，获取入口是**管理后台
 资产浏览页**：`/<lang>/admin/assets
-<https://qatlas.hfnl.app.chenzhaoyun.com/zh/admin/assets>`_。管理员可按
+<https://qatlas.chenzhaoyun.com/zh/admin/assets>`_。管理员可按
 标题 / DOI / arXiv ID 搜索已归档资产，在线预览与下载 PDF / Markdown、生成
 预签名 S3 URL，或单篇 / 批量（≤20 篇 ZIP）下载。这些 ``/api/admin/assets/*``
 端点只接受**浏览器会话**鉴权（PAT 会被拒绝），所以 CLI 不提供对应子命令。
@@ -279,74 +279,38 @@ PDF 下载；产物默认落在 ``./papers``。
 论文搜索（qatlas search）
 -------------------------
 
-``qatlas search`` 由独立插件包 ``qatlas-search`` 提供（entry-point 组
-``qatlas.plugins`` 自动挂载）。未安装时命令会给出安装提示，不影响其他命令；
-从私有仓库安装：
+安装 ``qatlas-cli`` 0.39.1 或更新版本，登录时授予 ``papers:read`` 权限。
+已有旧版本可用 ``uv tool upgrade qatlas-cli`` 更新。执行 ``qatlas --version``
+核对版本，``qatlas auth status`` 核对登录状态。
+
+按主题或编号检索
+~~~~~~~~~~~~~~~~
 
 .. code-block:: bash
 
-   uv tool install --from git+ssh://git@github.com/IAI-USTC-Quantum/qatlas-search.git qatlas-search
+   qatlas search quantum phase estimation --limit 5
+   qatlas search 量子纠错 --json
+   qatlas search 量子纠错 --literal
+   qatlas search https://doi.org/10.1038/s41467-018-07090-4
+   qatlas search arXiv:2302.02454 --ids
+   qatlas search "surface code" --sources arxiv,openalex
+   qatlas search "quantum simulation" --agent
 
-四种形态：
+普通搜索调用 ``/api/search``，不依赖 AI 总结，也不会发起全文下载。
+完整标题优先，同名论文按发表时间从早到晚显示。用 ``--limit`` 限制显示数量
+（默认 10，最多 50），即使只取一条，也会在首批 10 条结果里比较标题。
+完整 DOI、arXiv 编号及其链接按标识符查找，``qa_…`` 直接查询本站题录。
+内置词表会将常用中文量子术语转换成英文，在 stderr 提示实际检索词。
+``--literal`` 保留中文原词，可用于查找中文文献。
 
-.. list-table::
-   :header-rows: 1
-   :widths: 34 66
-
-   * - 形态
-     - 说明
-   * - ``qatlas search QUERY``
-     - **agentic 融合搜索**：默认。经 qatlasd 代理 fan-out 多源、融合排序，
-       可选 LLM 学术结论；按用户每日计量。``--direct`` 变体在本地自带 key
-       直跑（不走服务端、不计量的 Bring-Your-Own-Key 模式）
-   * - ``qatlas search survey GOAL``
-     - **规则化综述检索**：``/api/search/survey``，按作者 / 期刊 / 年份 /
-       引用量过滤；覆盖为 post-filter bounded（过滤已检索元数据，非穷尽）
-   * - ``qatlas search multi QUERY``
-     - **逐平台原始结果**：``/api/search/multi``，每个 backend 返回该平台
-       自身排序的命中，不做跨源融合
-   * - ``qatlas rag QUERY``
-     - qatlas-rag 插件提供的语义向量检索直连（独立命令，见 :doc:`search`）
-
-认证与服务器解析（服务器模式）：server URL 与 PAT 复用 qatlas 客户端配置
-（``config.yaml`` + ``hosts.yml``，即 ``qatlas auth login`` 存的那份），
-``--server`` / ``--token`` 可按次覆盖；需要 ``papers:read`` scope。
-``--direct`` 模式不访问 qatlasd，backend key 来自本机
-``~/.qatlas/config.yaml`` 的 ``search:`` 段（或 ``/etc/qatlas-search/``）。
-
-默认 agentic 搜索
-~~~~~~~~~~~~~~~~~
-
-.. code-block:: bash
-
-   qatlas search "surface code threshold"
-   qatlas search "quantum error correction" --json --top 20
-   qatlas search --list-tools                 # backend 目录（服务器模式含实时可用性）
-   qatlas search "graph neural networks" --direct --tools arxiv,openalex,crossref
-
-.. list-table::
-   :header-rows: 1
-   :widths: 26 74
-
-   * - 标志
-     - 说明
-   * - ``--agent / --no-agent``
-     - 是否请求 LLM 结论（默认开；服务器模式）。结论消耗 LLM tokens，
-       与调用次数一起计入每日配额
-   * - ``--tools a,b,c``
-     - backend 允许清单（默认取配置）。学术源之外还有网页引擎与需个人 key
-       的源（CORE / NASA ADS / IEEE / Scopus 等）；``--list-tools`` 查看全部
-   * - ``--top N`` / ``--max-results N``
-     - 展示条数（默认 15）/ 检索上限
-   * - ``--direct``
-     - 本地直跑：自带 key、无计量、无 registry 身份锚定；
-       配 ``--ranking scorer --scorer-file PATH`` 可用自定义 JSON 评分程序
-       （``--list-scoring-capabilities`` 打印能力清单，``--explain`` 输出
-       评分执行树）
-   * - ``--json`` / ``-v``
-     - JSON 输出 / 逐 backend 计数与错误
-
-超限（429）时 stderr 给出当日用量与限额；配额规则见 :doc:`search`。
+- ``--json`` 输出结构化结果；``--ids`` 每行输出一个不重复的本站论文 ID。
+  仅有标题的候选可能没有 ID。用 ``qatlas paper pdf <ID> -o paper.pdf``
+  下载选中的论文，或用 ``qatlas paper get markdown <ID>`` 读取正文。
+- ``--sources``（别名 ``--tools``）指定融合检索的数据源，``--agent``
+  请求 AI 总结。二者均使用计量接口。部分来源或总结失败时，仍显示可用结果。
+  ``-v`` 展示摘要与错误详情。配额规则见 :doc:`search`。
+- 本地直连模式 ``--direct`` 与自定义本地评分需要在同一个工具环境中
+  额外安装 ``qatlas-search`` 插件。服务端检索无需安装该插件。
 
 综述检索 survey
 ~~~~~~~~~~~~~~~
@@ -377,7 +341,7 @@ PDF 下载；产物默认落在 ``./papers``。
    * - ``--sources a,b``
      - backend 允许清单（默认 semantic_scholar,arxiv,openalex）
    * - ``--agent / --no-agent``
-     - 是否让服务端 LLM 规划查询（默认开，消耗 agentic 配额）
+     - 是否让服务端 LLM 规划查询（默认关闭，启用会消耗 agentic 配额）
 
 命中按 DOI / arXiv ID 锚定进论文 registry；响应的 ``coverage`` 明示
 ``post_filter_bounded``、``exhaustive=false``——规则只过滤已检索到的
@@ -394,8 +358,7 @@ PDF 下载；产物默认落在 ``./papers``。
 每个被选中的 backend 返回自己的原始命中（平台自身排序、含 ``paper_id``
 时说明已在本站 registry）；个人 backend key 由服务端注入（在网页 dashboard
 「搜索 API keys」里保存，AES-GCM 加密存储），失败的 backend 单独报错不影响
-其他平台。需要 key 但未配置的源会被跳过或禁用——用 ``--list-tools`` 查看
-哪些已就绪。
+其他平台。需要 key 但未配置的源会被跳过或禁用。用 ``--list-tools`` 查看来源名称，实际可用性取决于服务器配置。
 
 论文匹配（qatlas match）
 ------------------------
@@ -564,11 +527,8 @@ qatlasd 完成，qatlas-match 微服务只走内网）。退出码为 grep 风�
 
 .. note::
 
-   ``qatlas search`` 与 ``qatlas rag`` 都由独立插件提供（entry-point
-   发现，安装对应的插件包后命令自动出现在 CLI 中，未安装时会提示
-   安装方法）：前者由 qatlas-search 仓库提供（详细用法见本文
-   `论文搜索（qatlas search）`_ 一节），后者由 qatlas-rag 仓库提供，
-   平台级搜索架构见 :doc:`search`。
+   ``qatlas search`` 内置服务端检索；``qatlas rag`` 由独立的
+   qatlas-rag 插件提供。平台级搜索架构见 :doc:`search`。
 
 服务器端运维命令（``qatlasd``）
 -------------------------------

@@ -25,7 +25,7 @@ qatlas --help
 
 ```bash
 # 一次性配好（写入平台原生 user-config 路径下的 config.yaml）
-qatlas config set server_url https://quantum-atlas.ai
+qatlas config set server_url https://qatlas.chenzhaoyun.com
 qatlas config path                                    # 看真实文件路径
 qatlas config show                                    # 看当前所有解析值（敏感字段自动遮罩）
 ```
@@ -44,8 +44,7 @@ qatlas paper get markdown 2501.00010v1 -o paper.md
 qatlas paper get images quant-ph/9508027 -o shor-images.zip
 ```
 
-多 provider 搜索（本地 catalog + arXiv + OpenAlex，可选 Qdrant 语义检索）
-走 SPA 的搜索页，或直接 `POST /api/search`（`papers:read` scope）。
+安装 0.39.1 或更新版本后，可用 `qatlas auth login` 授权 `papers:read`，再运行 `qatlas search "quantum phase estimation" --limit 5`。
 
 **下一步：**
 
@@ -279,7 +278,7 @@ pip install --force-reinstall qatlas-cli
     # mineru_api_token: jwt_...   # 仅当本地跑 qatlas contrib mineru
     ```
 
-    或用 `qatlas config set` 维护：`qatlas config set server_url https://quantum-atlas.ai`。
+    或用 `qatlas config set` 维护：`qatlas config set server_url https://qatlas.chenzhaoyun.com`。
 
 - **Server (`qatlasd`)**: 三入口 CLI flag > OS env > `.env` 文件 > default。最小 `.env` 见 [reference/env-vars](reference/env-vars.md) 和模板 [`.env.example`](https://github.com/IAI-USTC-Quantum/QuantumAtlas/blob/main/.env.example)。
 

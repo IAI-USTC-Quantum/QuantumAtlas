@@ -4,6 +4,7 @@ import {
   ArrowRight, ArrowUpRight, BookOpen, Download, Library, Orbit, Search, Telescope, Terminal,
 } from 'lucide-react'
 
+import { CliQuickstart } from '@/components/cli-quickstart'
 import { ThemeToggle } from '@/components/theme-toggle'
 import { Button } from '@/components/ui/button'
 import { useLang } from '@/hooks/use-lang'
@@ -16,11 +17,14 @@ export function PortalHeader() {
   const { t } = useTranslation('home')
   const lang = useLang()
   return (
-    <header className="flex items-center gap-2 py-4 sm:gap-4 sm:py-7">
-      <Link to="/$lang" params={{ lang }} className="mr-auto flex items-center gap-2 text-base font-semibold tracking-tight sm:text-xl">
-        <Orbit className="size-7 text-primary" strokeWidth={1.8} />
+    <header className="flex items-center gap-2 py-4 max-[370px]:gap-1 sm:gap-4 sm:py-7">
+      <Link to="/$lang" params={{ lang }} className="mr-auto flex items-center gap-2 text-base font-semibold tracking-tight max-[370px]:text-sm sm:text-xl">
+        <Orbit className="size-7 text-primary max-[370px]:hidden" strokeWidth={1.8} />
         QuantumAtlas
       </Link>
+      <a href="#cli" className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">
+        <Terminal className="hidden size-4 sm:block" />CLI
+      </a>
       <a href="/doc/" className="hidden text-sm text-muted-foreground hover:text-primary sm:inline">{t('docs')}</a>
       <Link to="/$lang" params={{ lang: lang === 'zh' ? 'en' : 'zh' }} className="px-1 text-sm font-medium hover:text-primary">
         {lang === 'zh' ? 'EN' : '中文'}
@@ -152,10 +156,11 @@ export function ResearchPortal() {
             : <a key={key} href={pursuitEntry} className={card}>{contents}</a>
         })}
       </nav>
+      <CliQuickstart />
       <nav className="flex flex-wrap items-center justify-center gap-x-6 gap-y-4 py-3 text-sm text-muted-foreground [&_a]:flex [&_a]:items-center [&_a]:gap-2 [&_a:hover]:text-primary">
         <Link to="/$lang/papers" params={{ lang }}><Library className="size-4" />{t('catalog')}</Link>
         <a href="/doc/"><BookOpen className="size-4" />{t('docs')}</a>
-        <a href="/doc/guide/cli.html"><Terminal className="size-4" />{t('cli')}</a>
+        <a href="/doc/guide/search.html"><Search className="size-4" />{t('searchGuide')}</a>
       </nav>
     </div>
   )
