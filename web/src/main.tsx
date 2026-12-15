@@ -1,7 +1,7 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { RouterProvider, createRouter } from '@tanstack/react-router'
+import { RouterProvider, createRouter, defaultParseSearch } from '@tanstack/react-router'
 import './index.css'
 import './i18n'
 import { routeTree } from './routeTree.gen'
@@ -12,6 +12,15 @@ import { Toaster } from '@/components/ui/sonner'
 const router = createRouter({
   routeTree,
   basepath: '/',
+  parseSearch: (raw) => {
+    const params = defaultParseSearch(raw)
+    // A pasted ?q=2302.02450 is an arXiv identifier. JSON number parsing
+    // would drop the last zero before the route can validate the input.
+    if ('q' in params && typeof params.q === 'number') {
+      return { ...params, q: new URLSearchParams(raw).get('q') }
+    }
+    return params
+  },
   defaultPreload: 'intent',
 })
 

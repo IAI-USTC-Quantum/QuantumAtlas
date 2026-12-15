@@ -137,12 +137,13 @@ const test = base.extend<{ api: Mocks }>({
           [CAPABILITIES]: { language: 'qatlas-expr-v1', feature_version: 'fixture-v1', generation_available: api.generation },
           [GENERATE]: GENERATED,
           [RANKED]: RANKING,
+          '/api/papers/match': { results: [] },
           '/api/search/multi': { results: { arxiv: [{ title: 'Ordinary multi hit', source: 'arxiv', score: 0 }] }, errors: {}, usage: { llm_tokens: 0 }, remote: true },
           '/api/search/agentic': { results: [], candidates: [], conclusion: 'Synthetic Agentic conclusion', usage: { today: 1, limit: 10 }, remote: true },
           '/api/search': { results: [], candidates: [{ title: 'Classic fallback hit', source: 'catalog', score: 0.5 }] },
           '/api/papers/scoring-paper-001': { paper_id: 'scoring-paper-001', title: 'Registry middle', status: 'ready', assets: [], acquisition: { state: 'ready', phase: 'done', active: false, events: [] } },
         }
-        const expectedMethod = [FETCH, GENERATE, RANKED, '/api/search/multi', '/api/search/agentic', '/api/search'].includes(path) ? 'POST' : 'GET'
+        const expectedMethod = [FETCH, GENERATE, RANKED, '/api/papers/match', '/api/search/multi', '/api/search/agentic', '/api/search'].includes(path) ? 'POST' : 'GET'
         if (Object.prototype.hasOwnProperty.call(replies, path) && method === expectedMethod) {
           const handler = api.handlers.get(path)
           try {
@@ -800,5 +801,38 @@ test('Chinese download controls remain disabled when downloader is unavailable',
   await expect(page.getByRole('checkbox', { name: '选择下载：Download Alpha', exact: true })).toBeDisabled()
   await expect(page.getByRole('button', { name: '下载所选论文', exact: true })).toBeDisabled()
   await expect(page.getByTestId('download-selection-count')).toHaveText('已选择 0 篇')
+  expect(api.posts(FETCH)).toHaveLength(0)
+})
+
+test('exact identifier uses the registry until the reader requests external results', async ({ page, api }) => {
+  api.remote = true
+  api.handlers.set('/api/v1/plugins', () => ({ json: { plugins: [
+    { id: 'match-remote', enabled: true, status: 'connected' },
+    { id: 'search-remote', enabled: true, status: 'connected' },
+  ] } }))
+  const id = 'scoring-paper-001'
+  api.handlers.set('/api/papers/match', () => ({ json: { results: [{
+    input: '2302.02450', matched: true, ambiguous: false, truncated: false, qatlas_id: id,
+    paper: { paper_id: id, arxiv_id: '2302.02450', title: 'A known paper', year: 2017 },
+  }] } }))
+  await page.goto('/en/papers/search?q=2302.02450')
+  await expect(page.getByText('Already in QuantumAtlas')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'A known paper' })).toBeVisible()
+  expect(api.posts('/api/papers/match').map(r => r.body)).toEqual([{ inputs: ['2302.02450'] }])
+  expect(api.posts('/api/search')).toHaveLength(0)
+  expect(api.posts('/api/search/multi')).toHaveLength(0)
+  await page.getByRole('button', { name: 'Search other sources' }).click()
+  await expect.poll(() => api.posts('/api/search/multi').length).toBe(1)
+  expect(api.posts(FETCH)).toHaveLength(0)
+})
+
+test('an identifier missing from the registry falls through once to ordinary search', async ({ page, api }) => {
+  api.handlers.set('/api/v1/plugins', () => ({ json: { plugins: [
+    { id: 'match-remote', enabled: true, status: 'connected' },
+  ] } }))
+  await page.goto('/en/papers/search?q=10.1234%2Fexample')
+  await expect(page.getByText('Classic fallback hit')).toBeVisible()
+  expect(api.posts('/api/papers/match').map(r => r.body)).toEqual([{ inputs: ['10.1234/example'] }])
+  expect(api.posts('/api/search').map(r => r.body)).toEqual([{ doi: '10.1234/example' }])
   expect(api.posts(FETCH)).toHaveLength(0)
 })

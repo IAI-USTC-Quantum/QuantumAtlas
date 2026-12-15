@@ -33,3 +33,27 @@ export function parseSearchInput(input: string): SearchInput {
   if (!DOI.test(candidate) || CONTROL.test(candidate)) return { text }
   return { doi: candidate.toLowerCase() }
 }
+
+// Only whole identifiers go through the optional registry shortcut. Never
+// match a title here: search and strict title disambiguation are distinct.
+export function registryIdentifier(input: SearchInput): string | null {
+  if (input.doi) return input.doi
+  const value = input.text ?? ''
+  if (/^(?:qa_[0-9a-z]{26}|(?:openalex:\s*)?w\d{1,15})$/i.test(value)) return value
+  const arxiv = /^(?:\d{4}\.\d{4,6}|(?:[a-z][a-z.-]*\/)?\d{7})(?:v\d+)?$/i
+  const id = value.replace(/^arxiv:\s*/i, '')
+  if (arxiv.test(id)) return id
+  if (!/^https?:\/\//i.test(value) || /\s/.test(value) || CONTROL.test(value)) return null
+  try {
+    const url = new URL(value)
+    if (url.port || url.username || url.password) return null
+    if (url.hostname === 'openalex.org' && /^\/w\d{1,15}\/?$/i.test(url.pathname)) {
+      return url.pathname.split('/')[1]
+    }
+    if (!['arxiv.org', 'www.arxiv.org', 'export.arxiv.org'].includes(url.hostname)) return null
+    const path = url.pathname.match(/^\/(?:pdf|abs|html)\/(.+?)(?:\.pdf)?\/?$/i)?.[1]
+    return path && arxiv.test(path) ? path : null
+  } catch {
+    return null
+  }
+}

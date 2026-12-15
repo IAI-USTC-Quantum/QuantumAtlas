@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseSearchInput } from '../src/lib/search-input'
+import { parseSearchInput, registryIdentifier } from '../src/lib/search-input'
 
 const doi = '10.1109/tac.2010.2050710'
 
@@ -46,5 +46,21 @@ describe('exact DOI search input', () => {
     'arXiv:2401.12345',
   ])('keeps topics and unsupported/malformed inputs as text: %s', (input) => {
     expect(parseSearchInput(input)).toEqual({ text: input.trim() })
+  })
+})
+
+describe('whole registry references', () => {
+  it.each([
+    ['arXiv:1706.03762v7', '1706.03762v7'],
+    ['https://arxiv.org/pdf/quant-ph/9508027.pdf', 'quant-ph/9508027'],
+    ['https://openalex.org/W123456', 'W123456'],
+    ['https://doi.org/10.1234%2FABC', '10.1234/abc'],
+    ['qa_01m0qv61dvf30tkzhzdr7sfrr9', 'qa_01m0qv61dvf30tkzhzdr7sfrr9'],
+    ['paper referencing arXiv:1706.03762', null],
+    ['https://other.test/abs/1706.03762', null],
+    ['https://arxiv.org@other.test/abs/1706.03762', null],
+    ['Attention Is All You Need', null],
+  ])('classifies %s', (query, expected) => {
+    expect(registryIdentifier(parseSearchInput(query!))).toBe(expected)
   })
 })

@@ -151,6 +151,8 @@
     },
     "inputPlaceholder": "例如：fault-tolerant magic state distillation、标题、DOI 或 arXiv ID",
     "searchButton": "搜索",
+    "registryFound": "本站已收录",
+    "searchOtherSources": "继续跨库检索",
     "doiSearch": {
       "detected": "DOI 精确检索：{{doi}}",
       "sourcesHint": "DOI 查询请选择 OpenAlex 或 Semantic Scholar；其他搜索源可能不支持。"

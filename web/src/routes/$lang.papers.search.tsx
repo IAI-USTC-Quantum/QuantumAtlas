@@ -15,7 +15,8 @@ import { SearchDownloadSelection } from '@/components/search-download-selection'
 import { StatusBlock } from '@/components/status-block'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useLang } from '@/hooks/use-lang'
-import { parseSearchInput } from '@/lib/search-input'
+import { parseSearchInput, registryIdentifier } from '@/lib/search-input'
+import { useRegistrySearch } from '@/lib/registry-search'
 import {
   AgenticSearchError,
   isSearchRemoteAvailable,
@@ -116,6 +117,18 @@ function PaperSearchPage() {
     return selectableNames.slice(0, 3)
   }, [selection, selectableNames])
 
+  const [skipMatch, setSkipMatch] = useState(false)
+  const identifier = registryIdentifier(searchInput)
+  const matchAvailable = plugins.data?.plugins.some(p =>
+    p.id === 'match-remote' && p.enabled && p.status === 'connected')
+  const tryMatch = Boolean(identifier && !agenticOn && !customOn && !skipMatch && !selection?.length)
+  const matching = tryMatch && matchAvailable
+  const match = useRegistrySearch(matching ? identifier : null)
+  const localHit = matching ? match.data : null
+  const checking = (tryMatch && plugins.isLoading) || (matching && match.isLoading)
+  const lookupError = matching ? match.error : null
+  const canSearch = !checking && !localHit && !lookupError
+
   function toggleSource(name: string) {
     const next = sources.includes(name)
       ? sources.filter((n) => n !== name)
@@ -125,6 +138,7 @@ function PaperSearchPage() {
   }
 
   function go(nextQuery: string) {
+    setSkipMatch(false)
     setSearchRevision((revision) => revision + 1)
     navigate({
       to: '/$lang/papers/search',
@@ -144,12 +158,12 @@ function PaperSearchPage() {
   //   agentic off + remote -> POST /api/search/multi (per-backend tabs)
   //   no remote          -> POST /api/search (legacy fused fallback)
   const multiEntry =
-    query && remoteAvailable && !agenticOn && !customOn && sources.length > 0
+    canSearch && query && remoteAvailable && !agenticOn && !customOn && sources.length > 0
       ? { ...searchInput, sources }
       : null
   const multiResults = useMultiSearch(multiEntry)
 
-  const classicEntry = query && !remoteAvailable && !agenticOn ? searchInput : null
+  const classicEntry = canSearch && query && !remoteAvailable && !agenticOn ? searchInput : null
   const classicResults = usePaperSearch(classicEntry)
   // Do not start a metered search until the catalog has resolved a selection.
   // An empty sources list means an unpinned fan-out to the remote service.
@@ -169,11 +183,11 @@ function PaperSearchPage() {
   const rateLimitError =
     err instanceof AgenticSearchError && err.status === 429 ? err : undefined
   const fusedResults = agenticOn ? agenticResults.data : classicResults.data
-  const downloadHits = customOn ? [] : remoteAvailable && !agenticOn
+  const downloadHits = localHit ? [localHit] : !canSearch || customOn ? [] : remoteAvailable && !agenticOn
     ? sources.flatMap((source) => multiResults.data?.results[source] ?? [])
     : [...(fusedResults?.results.map((result) => ({ ...result.hit, paper_id: result.paper_id })) ?? []), ...(fusedResults?.candidates ?? [])]
   const resultsRevision = agenticOn ? agenticResults.dataUpdatedAt : remoteAvailable ? multiResults.dataUpdatedAt : classicResults.dataUpdatedAt
-  const downloadResetKey = JSON.stringify([query, sources, mode, remoteAvailable, searchRevision, resultsRevision])
+  const downloadResetKey = JSON.stringify([query, sources, mode, remoteAvailable, searchRevision, resultsRevision, localHit?.paper_id])
 
   return (
     <section className="space-y-5">
@@ -206,7 +220,7 @@ function PaperSearchPage() {
       {!customOn && searchInput.doi && (
         <div className="space-y-1 text-sm text-muted-foreground" data-testid="doi-search-hint">
           <p>{t('doiSearch.detected', { doi: searchInput.doi })}</p>
-          {remoteAvailable && <p>{t('doiSearch.sourcesHint')}</p>}
+          {remoteAvailable && canSearch && <p>{t('doiSearch.sourcesHint')}</p>}
         </div>
       )}
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('scoring.modeLabel')}>
@@ -270,7 +284,21 @@ function PaperSearchPage() {
       {customOn ? (
         <ScorerEditor key={query} initialQuery={query} sources={sources} />
       ) : <SearchDownloadSelection hits={downloadHits} resetKey={downloadResetKey}>
-      {query && rateLimitError ? (
+      {checking || lookupError ? (
+        <StatusBlock loading={Boolean(checking)} error={lookupError?.message ?? ''} empty={false}>
+          <span />
+        </StatusBlock>
+      ) : localHit ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Badge variant="secondary">{t('registryFound')}</Badge>
+            <Button type="button" variant="outline" size="sm" onClick={() => setSkipMatch(true)}>
+              {t('searchOtherSources')}
+            </Button>
+          </div>
+          <PaperHitCard hideScore hit={localHit} paperId={localHit.paper_id} created={false} rank={1} />
+        </div>
+      ) : query && rateLimitError ? (
         <Alert>
           <AlertCircle className="size-4" />
           <AlertTitle>{t('agentic.rateLimitedTitle')}</AlertTitle>
