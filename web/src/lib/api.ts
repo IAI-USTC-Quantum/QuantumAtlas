@@ -520,6 +520,9 @@ export type AdminWhoami = {
 // GET /api/admin/users — every users record with role/availability
 // flags (admin_users.go).
 export type AdminUser = {
+  // Older servers report login stamps only. Missing flags are unknown.
+  github_bound?: boolean
+  gitea_bound?: boolean
   id: string
   name: string
   email: string

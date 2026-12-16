@@ -1401,7 +1401,7 @@ func docAdminDevdocTicket() {}
 //
 // @Summary     List users
 // @Description Every users record: {users:[{id, name, email, github_login,
-// @Description gitea_login, is_admin, is_superadmin, disabled, created,
+// @Description gitea_login, github_bound, gitea_bound, is_admin, is_superadmin, disabled, created,
 // @Description updated}], total}.
 // @Description Requires a session AND one of: is_admin, is_superadmin
 // @Description (userAdminGuard — PATs rejected; the YAML admin lists are

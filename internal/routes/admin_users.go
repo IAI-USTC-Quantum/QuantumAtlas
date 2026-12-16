@@ -13,7 +13,8 @@
 // dashboard opens up on their next whoami.
 //
 //	GET   /api/admin/users        — userAdminGuard; every users record
-//	                                 (id, name, email, github_login,
+//	                                 (id, name, email, github_login, gitea_login,
+//	                                 github_bound, gitea_bound,
 //	                                 is_admin, is_superadmin, disabled,
 //	                                 created, updated).
 //	PATCH /api/admin/users/{id}   — userAdminGuard; body is a JSON
@@ -43,6 +44,7 @@ import (
 	"github.com/IAI-USTC-Quantum/QuantumAtlas/internal/auth"
 
 	"github.com/pocketbase/pocketbase/core"
+	pbauth "github.com/pocketbase/pocketbase/tools/auth"
 )
 
 // userAdminGuard layers the role-flag check on top of sessionGuard
@@ -87,16 +89,41 @@ func registerAdminUsers(se *core.ServeEvent, app core.App) {
 	se.Router.PATCH("/api/admin/users/{id}", userAdminGuard(adminUpdateUserHandler(app)))
 }
 
+// Login names are independent display stamps. Read the provider relations
+// once per list and never expose external IDs or OAuth details to the UI.
+type adminBindings struct{ github, gitea bool }
+
+func bindingsByRecord(links []*core.ExternalAuth) map[string]adminBindings {
+	byID := make(map[string]adminBindings)
+	for _, link := range links {
+		if link.ProviderId() == "" {
+			continue
+		}
+		id := link.RecordRef()
+		value := byID[id]
+		switch link.Provider() {
+		case pbauth.NameGithub:
+			value.github = true
+		case pbauth.NameGitea:
+			value.gitea = true
+		}
+		byID[id] = value
+	}
+	return byID
+}
+
 // adminUserJSON is the wire shape of a user both in the list response
 // and after a PATCH — one shape everywhere so the SPA/CLI can render
 // either with the same code.
-func adminUserJSON(rec *core.Record) map[string]any {
+func adminUserJSON(rec *core.Record, bindings adminBindings) map[string]any {
 	return map[string]any{
 		"id":            rec.Id,
 		"name":          rec.GetString("name"),
 		"email":         rec.GetString("email"),
 		"github_login":  rec.GetString(auth.GitHubLoginField),
 		"gitea_login":   rec.GetString(auth.GiteaLoginField),
+		"github_bound":  bindings.github,
+		"gitea_bound":   bindings.gitea,
 		"is_admin":      rec.GetBool(auth.IsAdminField),
 		"is_superadmin": rec.GetBool(auth.IsSuperadminField),
 		"disabled":      rec.GetBool(auth.DisabledField),
@@ -116,9 +143,17 @@ func adminListUsersHandler(app core.App) func(re *core.RequestEvent) error {
 				"detail": "user store unavailable",
 			})
 		}
+		var bindings map[string]adminBindings
+		if len(records) > 0 {
+			links, err := app.FindAllExternalAuthsByCollection(records[0].Collection())
+			if err != nil {
+				return re.JSON(http.StatusServiceUnavailable, map[string]string{"detail": "linked identities unavailable"})
+			}
+			bindings = bindingsByRecord(links)
+		}
 		users := make([]map[string]any, 0, len(records))
 		for _, rec := range records {
-			users = append(users, adminUserJSON(rec))
+			users = append(users, adminUserJSON(rec, bindings[rec.Id]))
 		}
 		return re.JSON(http.StatusOK, map[string]any{
 			"users": users,
@@ -189,11 +224,15 @@ func adminUpdateUserHandler(app core.App) func(re *core.RequestEvent) error {
 			target.Set(auth.DisabledField, *body.Disabled)
 		}
 
+		links, err := app.FindAllExternalAuthsByRecord(target)
+		if err != nil {
+			return re.JSON(http.StatusServiceUnavailable, map[string]string{"detail": "linked identities unavailable"})
+		}
 		if err := app.Save(target); err != nil {
 			return re.JSON(http.StatusInternalServerError, map[string]string{
 				"detail": "save failed",
 			})
 		}
-		return re.JSON(http.StatusOK, adminUserJSON(target))
+		return re.JSON(http.StatusOK, adminUserJSON(target, bindingsByRecord(links)[target.Id]))
 	}
 }

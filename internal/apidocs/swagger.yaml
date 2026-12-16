@@ -407,7 +407,7 @@ paths:
     get:
       description: |-
         Every users record: {users:[{id, name, email, github_login,
-        gitea_login, is_admin, is_superadmin, disabled, created,
+        gitea_login, github_bound, gitea_bound, is_admin, is_superadmin, disabled, created,
         updated}], total}.
         Requires a session AND one of: is_admin, is_superadmin
         (userAdminGuard — PATs rejected; the YAML admin lists are

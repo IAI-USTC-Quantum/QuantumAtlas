@@ -306,3 +306,60 @@ func TestAPI_DisabledUser_PATRejected(t *testing.T) {
 		t.Fatalf("enabled PAT control: status = %d, want 403", status)
 	}
 }
+
+// Display names can remain after unlinking or be absent on a new link.
+func TestAPI_AdminUsers_BindingsIndependentOfLoginStamps(t *testing.T) {
+	h := newAdminHarness(t)
+	manager := h.flaggedUser("manager@example.test", "manager", true, false, false)
+	other := h.flaggedUser("sample-user@example.test", "staleGH", false, false, false)
+	attach := func(user *core.Record, provider, id string) {
+		t.Helper()
+		rel := core.NewExternalAuth(h.app)
+		rel.SetCollectionRef(user.Collection().Id)
+		rel.SetRecordRef(user.Id)
+		rel.SetProvider(provider)
+		rel.SetProviderId(id)
+		if err := h.app.Save(rel); err != nil {
+			t.Fatal(err)
+		}
+	}
+	attach(manager, "github", "1")
+	attach(manager, "gitea", "2")
+	attach(other, "gitea", "3")
+	check := func(row map[string]any, github, gitea bool) {
+		t.Helper()
+		if row["github_bound"] != github || row["gitea_bound"] != gitea {
+			t.Errorf("bound flags = %v / %v, expected %v / %v", row["github_bound"], row["gitea_bound"], github, gitea)
+		}
+		for _, key := range []string{"providerId", "provider_id", "externalAuths"} {
+			if _, present := row[key]; present {
+				t.Errorf("unexpected field: %s", key)
+			}
+		}
+	}
+	headers := rawHeader(h.sessionFor(manager))
+	status, _, body := h.do(http.MethodGet, "/api/admin/users", "", headers)
+	if status != http.StatusOK {
+		t.Fatalf("GET: %d", status)
+	}
+	found := 0
+	for _, v := range body["users"].([]any) {
+		u := v.(map[string]any)
+		switch u["id"] {
+		case manager.Id:
+			check(u, true, true)
+			found++
+		case other.Id:
+			check(u, false, true)
+			found++
+		}
+	}
+	if found != 2 {
+		t.Fatal("missing fixture users")
+	}
+	status, _, body = h.do(http.MethodPatch, "/api/admin/users/"+other.Id, `{"disabled":true}`, headers)
+	if status != http.StatusOK {
+		t.Fatalf("PATCH: %d %v", status, body)
+	}
+	check(body, false, true)
+}

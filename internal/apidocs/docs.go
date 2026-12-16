@@ -310,7 +310,7 @@ const docTemplate = `{
                         "BearerAuth": []
                     }
                 ],
-                "description": "Every users record: {users:[{id, name, email, github_login,\ngitea_login, is_admin, is_superadmin, disabled, created,\nupdated}], total}.\nRequires a session AND one of: is_admin, is_superadmin\n(userAdminGuard — PATs rejected; the YAML admin lists are\nonly a boot-time seed for those flags).",
+                "description": "Every users record: {users:[{id, name, email, github_login,\ngitea_login, github_bound, gitea_bound, is_admin, is_superadmin, disabled, created,\nupdated}], total}.\nRequires a session AND one of: is_admin, is_superadmin\n(userAdminGuard — PATs rejected; the YAML admin lists are\nonly a boot-time seed for those flags).",
                 "produces": [
                     "application/json"
                 ],
