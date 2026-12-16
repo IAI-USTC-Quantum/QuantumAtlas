@@ -20,6 +20,7 @@
 
 import { useEffect, useState } from 'react'
 import { pb, AUTH_COLLECTION } from './pb'
+import { acceptsLogin } from './internal-login'
 import { toast } from 'sonner'
 import {
   logoutMainSharedSession,
@@ -249,7 +250,7 @@ function asOAuthConflict(err: unknown, from: string | null): OAuthConflictInfo |
 // button per entry. An empty array means OAuth is entirely disabled.
 export async function listLoginProviders(): Promise<string[]> {
   const methods = await pb.collection(AUTH_COLLECTION).listAuthMethods()
-  return (methods.oauth2?.providers ?? []).map((p) => p.name)
+  return (methods.oauth2?.providers ?? []).filter(p => acceptsLogin(p)).map((p) => p.name)
 }
 
 // Kick off the OAuth redirect flow for the given provider ('github' or
@@ -270,7 +271,7 @@ export async function loginWithOAuth2(
     if (lifecycle && snapshot && !lifecycle.isCurrent(snapshot)) {
       throw new Error('This sign-in was superseded. Please start sign-in again.')
     }
-    const provider = methods.oauth2?.providers?.find((p) => p.name === providerName)
+    const provider = methods.oauth2?.providers?.find((p) => p.name === providerName && acceptsLogin(p))
     if (!provider) throw new Error(`${providerName} login is not enabled on this server.`)
     const redirectURL = `${window.location.origin}/auth/callback`
     const pending: PendingOAuth = {

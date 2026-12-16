@@ -150,6 +150,7 @@ cp web/.env.development.example web/.env.development.local
 | `VITE_DEV_API_PAT` | 配置代理的 `/api` Authorization Bearer 请求头；不向 `/_`、`/share`、`/swagger` 注入。使用后端认可且最小权限的开发 token。 |
 | `VITE_DEV_ALLOWED_HOSTS` | 逗号分隔的 Vite `allowedHosts` 配置；未设置时为 `localhost` / `127.0.0.1`。这不是认证或网络隔离措施，只有确需受控反向代理预览时才填写。 |
 | `VITE_READER_API` | 块级评论阅读工作台的数据源：未设置或 `mock` 用内置合成夹具（`src/mocks/`，数据形状按设计计划 §12.2）；`live` 走真实 `/api` 端点。前端 UI 权限提示不代替后端鉴权。 |
+| `VITE_INTERNAL_GITEA_ORIGIN` | 可选的内部部署构建参数。设为内部 Git 服务的 HTTPS 源（如 `https://git.example.org`），登录页会显示访问范围，且仅接受该源的 Gitea 授权地址。运营方还要在服务端停用不开放的登录方式。 |
 
 - **fake auth 只解除前端门控**。未提供真实凭据的受保护 API 仍会拒绝请求；
   注入 PAT 或浏览器持有真实会话后，权限由后端及该凭据决定，可能执行写入。

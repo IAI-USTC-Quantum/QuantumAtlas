@@ -727,6 +727,13 @@
     }
   },
   "login": {
+    "internalNotice": "For internal use only. Access is limited to users of {{host}}.",
+    "internalAction": "Continue with internal Git",
+    "internalRedirect": "Opening {{host}}…",
+    "internalFooter": "After authorization, you’ll return to the page you were viewing.",
+    "loading": "Loading sign-in options…",
+    "unavailable": "Sign-in options are temporarily unavailable.",
+    "retry": "Try again",
     "title": "QuantumAtlas",
     "subtitle": "Sign in with your GitHub or Gitea account to continue.",
     "github": "Continue with GitHub",
@@ -775,6 +782,7 @@
       "created": "Joined"
     },
     "bind": {
+      "internal": "This site uses your {{host}} account for sign-in.",
       "title": "Account binding",
       "copy": "Bind GitHub / Gitea identities to this account; after binding, either one can sign in to it.",
       "bound": "Bound",

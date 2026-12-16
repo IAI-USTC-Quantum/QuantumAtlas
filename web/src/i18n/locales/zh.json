@@ -727,6 +727,13 @@
     }
   },
   "login": {
+    "internalNotice": "本站仅供内部使用，仅向 {{host}} 的用户开放。",
+    "internalAction": "使用内部 Git 账号登录",
+    "internalRedirect": "正在前往 {{host}}…",
+    "internalFooter": "授权完成后，将自动返回你刚才访问的页面。",
+    "loading": "正在获取登录方式…",
+    "unavailable": "暂时无法获取登录方式，请稍后重试。",
+    "retry": "重新加载",
     "title": "QuantumAtlas",
     "subtitle": "使用你的 GitHub 或 Gitea 账户登录以继续。",
     "github": "使用 GitHub 登录",
@@ -775,6 +782,7 @@
       "created": "注册时间"
     },
     "bind": {
+      "internal": "本站使用 {{host}} 的账号登录。",
       "title": "账号绑定",
       "copy": "将 GitHub / Gitea 身份绑定到当前账号；绑定后任一身份登录的都是同一个账号。",
       "bound": "已绑定",

@@ -26,6 +26,7 @@ import { PageHeader } from '@/components/page-header'
 import { Panel } from '@/components/panel'
 import { StatusBlock } from '@/components/status-block'
 import { useLang } from '@/hooks/use-lang'
+import { loginHost } from '@/lib/internal-login'
 import { pb } from '@/lib/pb'
 import {
   BIND_DONE_KEY,
@@ -207,14 +208,14 @@ function DashboardPage() {
               <AlertDescription>{t('bind.switchedDesc')}</AlertDescription>
             </Alert>
           )}
-          <p className="text-sm text-muted-foreground">{t('bind.copy')}</p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <BindCard
+          <p className="text-sm text-muted-foreground">{loginHost ? t('bind.internal', { host: loginHost }) : t('bind.copy')}</p>
+          <div className={loginHost ? 'grid gap-3' : 'grid gap-3 sm:grid-cols-2'}>
+            {!loginHost && <BindCard
               provider="github"
               bound={profile?.github_bound ?? false}
               login={profile?.github_login ?? ''}
               redirect={() => void linkProvider('github', `/${lang}/dashboard`)}
-            />
+            />}
             <BindCard
               provider="gitea"
               bound={profile?.gitea_bound ?? false}

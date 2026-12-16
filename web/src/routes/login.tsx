@@ -21,6 +21,7 @@ import {
   useAuth,
   type OAuth2ProviderName,
 } from '@/lib/auth'
+import { loginHost } from '@/lib/internal-login'
 import { safeRedirect } from '@/lib/safe-redirect'
 import { isSharedSessionBootstrap } from '@/lib/shared-web-session'
 
@@ -65,15 +66,18 @@ function LoginPage() {
   const [busy, setBusy] = useState<OAuth2ProviderName | null>(null)
   const [error, setError] = useState<string>('')
   // Providers enabled server-side; null until listAuthMethods resolves.
-  // On fetch failure we fall back to the historic GitHub-only layout so
-  // the page still renders a working sign-in affordance.
+  // Never guess a provider on failure. Offer a retry instead.
   const [providers, setProviders] = useState<string[] | null>(null)
 
+  const [attempt, setAttempt] = useState(0)
+  const [unavailable, setUnavailable] = useState(false)
   useEffect(() => {
+    let current = true
     listLoginProviders()
-      .then((names) => setProviders(names))
-      .catch(() => setProviders(['github']))
-  }, [])
+      .then((names) => { if (current) setProviders(names) })
+      .catch(() => { if (current) setUnavailable(true) })
+    return () => { current = false }
+  }, [attempt])
 
   useEffect(() => {
     if (auth.isAuthed) {
@@ -117,14 +121,14 @@ function LoginPage() {
     <div className="flex min-h-svh items-center justify-center bg-gradient-to-br from-primary/10 via-background to-accent/30 p-6">
       <Card className="w-full max-w-md">
         <CardHeader className="items-center text-center">
-          <span className="mb-2 flex size-14 items-center justify-center rounded-2xl bg-primary/15 text-primary">
+          <span className="mx-auto mb-2 flex size-14 items-center justify-center rounded-2xl bg-primary/15 text-primary">
             <Sparkles className="size-7" />
           </span>
           <CardTitle className="text-2xl">{t('title')}</CardTitle>
-          <CardDescription>{t('subtitle')}</CardDescription>
+          <CardDescription>{loginHost ? t('internalNotice', { host: loginHost }) : t('subtitle')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {search.match && (
+          {search.match && (!loginHost || search.match === 'gitea') && (
             // Arrived from the conflict prompt's "match" action: guide the
             // user through the two remaining steps instead of leaving them
             // to guess what "matching" means.
@@ -136,7 +140,19 @@ function LoginPage() {
               </AlertDescription>
             </Alert>
           )}
-          {buttons.length === 0 ? (
+          {unavailable ? (
+            <div className="space-y-3 text-center" role="alert">
+              <p className="text-sm text-muted-foreground">{t('unavailable')}</p>
+              <Button variant="outline" onClick={() => {
+                setUnavailable(false)
+                setAttempt(attempt + 1)
+              }}>{t('retry')}</Button>
+            </div>
+          ) : providers === null ? (
+            <div className="flex items-center justify-center gap-2 text-sm" role="status">
+              <Loader2 className="size-4 animate-spin" />{t('loading')}
+            </div>
+          ) : buttons.length === 0 ? (
             // listAuthMethods resolved but no known provider is enabled —
             // surface it instead of drawing a dead button.
             <Alert variant="destructive">
@@ -152,7 +168,7 @@ function LoginPage() {
                   key={name}
                   type="button"
                   size="lg"
-                  variant={name === 'github' ? 'default' : 'outline'}
+                  variant={loginHost || name === 'github' ? 'default' : 'outline'}
                   className="w-full"
                   disabled={busy !== null}
                   onClick={() => handleLogin(name)}
@@ -162,7 +178,9 @@ function LoginPage() {
                   ) : (
                     <Icon className="size-4" />
                   )}
-                  {isBusy ? t(redirectKey) : t(labelKey)}
+                  {loginHost
+                    ? t(isBusy ? 'internalRedirect' : 'internalAction', { host: loginHost })
+                    : isBusy ? t(redirectKey) : t(labelKey)}
                 </Button>
               )
             })
@@ -175,8 +193,8 @@ function LoginPage() {
           )}
         </CardContent>
         <CardFooter>
-          <p className="text-center text-xs text-muted-foreground">
-            {t('footer')}
+          <p className="w-full text-center text-xs text-muted-foreground">
+            {loginHost ? t('internalFooter') : t('footer')}
           </p>
         </CardFooter>
       </Card>
