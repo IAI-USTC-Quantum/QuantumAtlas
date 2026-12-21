@@ -48,6 +48,7 @@ const (
 	ScopePluginsWrite  = "plugins:write"  // enable / disable plugins (implies plugins:read)
 	ScopeCommentsRead  = "comments:read"  // GET /api/papers/{id}/discussions + /api/discussions/... (block comments, plan §12.2)
 	ScopeCommentsWrite = "comments:write" // POST/PATCH discussions, replies, status, body edits (implies comments:read; plan §12.2)
+	ScopePursuitWrite  = "pursuit:write"  // Operator-minted user PATs only; edit Pursuit cards.
 	ScopePursuitRead   = "pursuit:read"   // Read Pursuit APIs through its gateway.
 
 	// ScopeMaster is the wildcard internal-only scope assigned to
@@ -108,6 +109,7 @@ var scopePolicies = [][3]string{
 	{ScopeCommentsWrite, "comments", "read"}, // write implies read
 	{ScopeCommentsWrite, "comments", "write"},
 	{ScopePursuitRead, "pursuit", "read"},
+	{ScopePursuitWrite, "pursuit", "write"},
 }
 
 // NewEnforcer constructs a fresh in-memory casbin enforcer pre-loaded
@@ -175,7 +177,7 @@ func Allows(enforcer *casbin.Enforcer, held []string, obj, act string) (bool, er
 // is a valid intermediate state; the create handler may refuse it
 // separately if we want to require at least one scope).
 func ValidateScopes(scopes []string) error {
-	return validateScopes(scopes, false)
+	return validateScopes(scopes, false, false)
 }
 
 // ValidateScopesIncludingMaster is the operator-trusted variant of
@@ -186,15 +188,24 @@ func ValidateScopes(scopes []string) error {
 // operator who set the env var already controls the box and could
 // just write to the DB directly.
 func ValidateScopesIncludingMaster(scopes []string) error {
-	return validateScopes(scopes, true)
+	return validateScopes(scopes, true, false)
 }
 
-func validateScopes(scopes []string, allowMaster bool) error {
+// ValidateMintScopes permits the server operator to issue card-editing grants
+// on a user-bound PAT. HTTP self-service and device flows use ValidateScopes.
+func ValidateMintScopes(scopes []string) error {
+	return validateScopes(scopes, false, true)
+}
+
+func validateScopes(scopes []string, allowMaster, allowCardWrite bool) error {
 	known := make(map[string]struct{}, len(AllScopes))
 	for _, s := range AllScopes {
 		known[s] = struct{}{}
 	}
 	for _, s := range scopes {
+		if allowCardWrite && s == ScopePursuitWrite {
+			continue
+		}
 		if s == ScopeMaster {
 			if allowMaster {
 				continue

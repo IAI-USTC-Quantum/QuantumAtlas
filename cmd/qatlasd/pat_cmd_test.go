@@ -172,6 +172,20 @@ func TestPATMint_HappyPath(t *testing.T) {
 // contract: --expires-in-days is mandatory (cannot be zero / negative
 // / over the 365-day cap). Each branch returns a non-zero exit and
 // no record is created.
+func TestPATMint_PursuitWriter(t *testing.T) {
+	app := newTestAppWithPATCollection(t)
+	defer app.Cleanup()
+	_, _, err := runPATCmd(t, app, "mint", "--user", seedUserEmail(t, app), "--name", "card-editor",
+		"--scopes", "pursuit:read,pursuit:write", "--expires-in-days", "30")
+	if err != nil {
+		t.Fatal(err)
+	}
+	records, err := app.FindAllRecords(pat.CollectionName)
+	if err != nil || len(records) != 1 || !strings.Contains(records[0].GetString("scopes"), pat.ScopePursuitWrite) {
+		t.Fatal("operator mint did not store the writer grant")
+	}
+}
+
 func TestPATMint_RejectsPerpetual(t *testing.T) {
 	cases := []struct {
 		name       string
