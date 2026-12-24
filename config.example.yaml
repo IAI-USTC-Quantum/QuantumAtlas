@@ -22,6 +22,9 @@
 # reverse proxy). The docker image's CMD overrides with --http=0.0.0.0:4200.
 # http_addr: 127.0.0.1:4200
 
+# Optional private socket shared with the Lean verifier. Leave unset to disable.
+# verifier_socket: /run/qatlas/verifier.sock
+
 # ─── Public URL ────────────────────────────────────────────────────────
 # Canonical https origin this server is reachable at. Used to mint
 # OAuth callback URLs and public-facing links.

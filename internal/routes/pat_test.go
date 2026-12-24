@@ -65,6 +65,10 @@ type patHarness struct {
 }
 
 func newPATHarness(t testing.TB) *patHarness {
+	return newPATHarnessWithVerifier(t, "")
+}
+
+func newPATHarnessWithVerifier(t testing.TB, verifierSocket string) *patHarness {
 	t.Helper()
 	app, err := tests.NewTestApp()
 	if err != nil {
@@ -97,6 +101,7 @@ func newPATHarness(t testing.TB) *patHarness {
 	err = app.OnServe().Trigger(se, func(e *core.ServeEvent) error {
 		// Routes under test.
 		RegisterPAT(e, app)
+		RegisterVerifier(e, enforcer, verifierSocket)
 		e.Router.POST("/__test_scoped", scopeGuard(enforcer, "papers", "write", func(re *core.RequestEvent) error {
 			return re.JSON(http.StatusOK, map[string]bool{"ok": true})
 		}))
