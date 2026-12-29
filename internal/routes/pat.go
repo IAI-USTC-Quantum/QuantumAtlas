@@ -161,6 +161,7 @@ func patCreateHandler(app core.App) func(re *core.RequestEvent) error {
 		if err := pat.ValidateScopes(body.Scopes); err != nil {
 			return re.JSON(http.StatusBadRequest, map[string]string{"detail": err.Error()})
 		}
+		body.Scopes = pat.ExpandPursuitScopes(body.Scopes)
 
 		plaintext, prefix, hash, err := pat.Generate()
 		if err != nil {
@@ -230,7 +231,7 @@ func patListHandler(app core.App) func(re *core.RequestEvent) error {
 		for _, rec := range records {
 			// Defensive: ensure scopes is always a non-nil slice in
 			// the response so the SPA can `.map` without a guard.
-			scopes := decodeScopesField(rec.GetString("scopes"))
+			scopes := decodeScopes(rec.GetString("scopes"))
 			if scopes == nil {
 				scopes = []string{}
 			}
@@ -281,22 +282,6 @@ func patDeleteHandler(app core.App) func(re *core.RequestEvent) error {
 		pat.InvalidateVerifyCache(id)
 		return re.JSON(http.StatusOK, map[string]bool{"ok": true})
 	}
-}
-
-// decodeScopesField mirrors auth.go's decodeScopes — duplicated here
-// (rather than exported and shared) because the auth path needs to be
-// independent of the routes/pat surface and vice versa. Kept short
-// enough that drift between the two implementations would be obvious.
-func decodeScopesField(raw string) []string {
-	raw = strings.TrimSpace(raw)
-	if raw == "" || raw == "null" {
-		return nil
-	}
-	var out []string
-	if err := json.Unmarshal([]byte(raw), &out); err != nil {
-		return nil
-	}
-	return out
 }
 
 // nonZeroDate returns "" for a zero DateTime, otherwise its string

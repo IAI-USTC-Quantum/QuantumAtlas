@@ -132,6 +132,7 @@ func patMintCommand(app core.App) *cobra.Command {
 				return err
 			}
 
+			scopes = pat.ExpandPursuitScopes(scopes)
 			userRec, err := lookupUser(app, userRef)
 			if err != nil {
 				return err
@@ -368,7 +369,7 @@ func summariseRecord(app core.App, rec *core.Record) map[string]any {
 }
 
 // decodeScopesString parses the JSON-encoded scopes column. Mirrors
-// routes/pat.go's decodeScopesField — kept local so this CLI module
+// routes/auth.go's decodeScopes — kept local so this CLI module
 // has no dependency on routes (which would pull HTTP framework deps).
 func decodeScopesString(raw string) []string {
 	raw = strings.TrimSpace(raw)
@@ -382,7 +383,7 @@ func decodeScopesString(raw string) []string {
 	if out == nil {
 		return []string{}
 	}
-	return out
+	return pat.ExpandPursuitScopes(out)
 }
 
 // nonZeroDateString renders a PocketBase DateTime, returning "" for

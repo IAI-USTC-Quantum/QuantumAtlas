@@ -48,7 +48,9 @@ const (
 	ScopePluginsWrite  = "plugins:write"  // enable / disable plugins (implies plugins:read)
 	ScopeCommentsRead  = "comments:read"  // GET /api/papers/{id}/discussions + /api/discussions/... (block comments, plan §12.2)
 	ScopeCommentsWrite = "comments:write" // POST/PATCH discussions, replies, status, body edits (implies comments:read; plan §12.2)
-	ScopePursuitRead   = "pursuit:read"   // Read Pursuit APIs through its gateway.
+	// Pursuit has one member permission. Accept both existing names.
+	ScopePursuitRead  = "pursuit:read"
+	ScopePursuitWrite = "pursuit:write"
 
 	// ScopeMaster is the wildcard internal-only scope assigned to
 	// PocketBase session tokens (browser users). Never accepted as
@@ -68,12 +70,13 @@ var ScopeDescription = map[string]string{
 	ScopePluginsWrite:  "Enable or disable configured plugins (includes read)",
 	ScopeCommentsRead:  "Read block-level comments and discussions",
 	ScopeCommentsWrite: "Create discussions, replies, edit own bodies and change statuses (includes read)",
-	ScopePursuitRead:   "Read Pursuit APIs",
+	ScopePursuitRead:   "Read and write in Pursuit (same access as pursuit:write)",
+	ScopePursuitWrite:  "Read and write in Pursuit (clear both Pursuit options to opt out)",
 }
 
 // AllScopes is the canonical vocabulary surfaced to clients. Keep it
 // in the order you want users to see in the SPA (most common first).
-var AllScopes = []string{ScopePapersRead, ScopePapersWrite, ScopeCommentsRead, ScopeCommentsWrite, ScopePluginsRead, ScopePluginsWrite, ScopePursuitRead}
+var AllScopes = []string{ScopePapersRead, ScopePapersWrite, ScopeCommentsRead, ScopeCommentsWrite, ScopePluginsRead, ScopePluginsWrite, ScopePursuitRead, ScopePursuitWrite}
 
 // casbinModel is the in-memory casbin model. Each scope acts as its
 // own subject — the matcher just checks (scope, obj, act) equality
@@ -108,6 +111,9 @@ var scopePolicies = [][3]string{
 	{ScopeCommentsWrite, "comments", "read"}, // write implies read
 	{ScopeCommentsWrite, "comments", "write"},
 	{ScopePursuitRead, "pursuit", "read"},
+	{ScopePursuitRead, "pursuit", "write"},
+	{ScopePursuitWrite, "pursuit", "read"},
+	{ScopePursuitWrite, "pursuit", "write"},
 }
 
 // NewEnforcer constructs a fresh in-memory casbin enforcer pre-loaded
@@ -163,6 +169,32 @@ func Allows(enforcer *casbin.Enforcer, held []string, obj, act string) (bool, er
 		}
 	}
 	return false, nil
+}
+
+// ExpandPursuitScopes reports both names of the same member grant. Apply it
+// to new requests after validation and on reads of existing records so older
+// clients that check a single literal scope see the same rights as the gateway.
+// Empty and unrelated grants stay unchanged. Never mutate the caller's slice.
+func ExpandPursuitScopes(scopes []string) []string {
+	var expanded []string
+	for i, scope := range scopes {
+		switch scope {
+		case ScopePursuitRead, ScopePursuitWrite:
+			if expanded == nil {
+				expanded = make([]string, 0, len(scopes)+1)
+				expanded = append(expanded, scopes[:i]...)
+				expanded = append(expanded, ScopePursuitRead, ScopePursuitWrite)
+			}
+		default:
+			if expanded != nil {
+				expanded = append(expanded, scope)
+			}
+		}
+	}
+	if expanded == nil {
+		return scopes
+	}
+	return expanded
 }
 
 // ValidateScopes verifies every entry is a known scope name from

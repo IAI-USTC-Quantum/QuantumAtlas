@@ -109,6 +109,7 @@ func oauthDeviceCodeHandler(app core.App) func(re *core.RequestEvent) error {
 		if err := pat.ValidateScopes(body.Scopes); err != nil {
 			return re.JSON(http.StatusBadRequest, map[string]string{"detail": err.Error()})
 		}
+		body.Scopes = pat.ExpandPursuitScopes(body.Scopes)
 
 		// Retry generation a few times to absorb the (astronomically
 		// unlikely) collision on either device_code_hash or user_code.
@@ -349,7 +350,7 @@ func oauthDeviceTokenHandler(app core.App) func(re *core.RequestEvent) error {
 			if desc := rec.GetString("description"); desc != "" {
 				patRec.Set("description", desc)
 			}
-			scopes := decodeScopesField(rec.GetString("scopes"))
+			scopes := decodeScopes(rec.GetString("scopes"))
 			scopesJSON, _ := json.Marshal(scopes)
 			patRec.Set("scopes", string(scopesJSON))
 			expires := types.NowDateTime().AddDate(0, 0, rec.GetInt("expires_in_days"))
@@ -445,7 +446,7 @@ func oauthDeviceLookupHandler(app core.App) func(re *core.RequestEvent) error {
 			}
 		}
 
-		scopes := decodeScopesField(rec.GetString("scopes"))
+		scopes := decodeScopes(rec.GetString("scopes"))
 		if scopes == nil {
 			scopes = []string{}
 		}
@@ -532,7 +533,7 @@ func oauthDeviceApproveHandler(app core.App) func(re *core.RequestEvent) error {
 			if scopes == nil {
 				scopes = []string{}
 			}
-			encoded, _ := json.Marshal(scopes)
+			encoded, _ := json.Marshal(pat.ExpandPursuitScopes(scopes))
 			s := string(encoded)
 			newScopesStr = &s
 		}
@@ -615,7 +616,7 @@ func oauthDeviceApproveHandler(app core.App) func(re *core.RequestEvent) error {
 		if newName != nil {
 			finalName = *newName
 		}
-		finalScopes := decodeScopesField(rec.GetString("scopes"))
+		finalScopes := decodeScopes(rec.GetString("scopes"))
 		if newScopesStr != nil {
 			_ = json.Unmarshal([]byte(*newScopesStr), &finalScopes)
 		}

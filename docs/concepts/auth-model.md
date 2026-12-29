@@ -97,7 +97,7 @@ PAT 携带一组显式 scope（GitHub fine-grained PAT 同款设计）。当前�
 | `plugins:write` | `POST /api/v1/plugins/{id}/enable` `POST /api/v1/plugins/{id}/disable`（隐式含 `plugins:read`）|
 | `theorems:read` | `GET /api/theorems/list` `GET /api/theorems/families` `GET /api/theorems/stats` `GET /api/theorems/theorem/{fqn}` `GET /api/theorems/theorem-source/{fqn}` `GET /api/theorems/sync/status` |
 | `theorems:write` | `POST /api/theorems/sync/pull`（服务端 git fast-forward + 缓存 reload；隐式含 `theorems:read`）|
-| `pursuit:read` | 供 Pursuit 网关授权只读 API 使用 |
+| `pursuit:read`、`pursuit:write` | 同一份 Pursuit 成员读写权限。选择任一项即包含两项。要排除 Pursuit，请同时取消两项。 |
 
 **Scope 是编译时静态的**——加新 scope 需要改代码 + 重新部署。完整词表在 `internal/pat/scopes.go`。
 
@@ -148,8 +148,7 @@ flowchart TD
 `GET /api/pat/whoami` 无需参数，只返回用户 `id`、显示名 `name`、凭据
 `scopes`、UTC RFC 3339 格式的 `expires_at`（PAT 的过期时间或 JWT 的 `exp`）和
 `source`（`pat` 或 `session`）。空 scope 返回 `[]`，session 返回 `["*"]`。
-自检不会更新 `last_used_at`。Pursuit 网关可用 `source` 识别用户 PAT，再检查其
-是否显式持有 `pursuit:read`。
+自检不会更新 `last_used_at`。网页创建、设备授权、令牌列表及自检均返回完整的 Pursuit 读写权限。已有令牌只要包含任一项也会显示两项，无需重签。没有 Pursuit 权限的令牌保持原范围。站点管理仍要求管理员会话，内容归属和可见性限制照常生效。
 
 ## 怎么实操
 

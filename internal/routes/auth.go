@@ -270,7 +270,7 @@ func decodeScopes(raw string) []string {
 		// requests, so the operator can investigate.
 		return nil
 	}
-	return out
+	return pat.ExpandPursuitScopes(out)
 }
 
 // IsCallerAuthenticated is a side-effect-free authentication probe

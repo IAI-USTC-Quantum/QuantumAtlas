@@ -80,7 +80,7 @@ func TestAPI_PAT_Whoami(t *testing.T) {
 	}
 
 	t.Run("user PAT with pursuit scope", func(t *testing.T) {
-		scopes := []string{pat.ScopePursuitRead, pat.ScopePapersRead}
+		scopes := []string{pat.ScopePursuitRead, pat.ScopePursuitWrite, pat.ScopePapersRead}
 		id, token, expiresAt := mint(scopes)
 		expectIdentity(t, bearerHeader(token), scopes, expiresAt, authSourcePAT)
 
@@ -149,7 +149,7 @@ func TestAPI_PAT_Whoami(t *testing.T) {
 	t.Run("deactivated PAT owner", func(t *testing.T) {
 		scopes := []string{pat.ScopePursuitRead}
 		_, token, expiresAt := mint(scopes)
-		expectIdentity(t, bearerHeader(token), scopes, expiresAt, authSourcePAT)
+		expectIdentity(t, bearerHeader(token), []string{pat.ScopePursuitRead, pat.ScopePursuitWrite}, expiresAt, authSourcePAT)
 		user.Set(auth.DisabledField, true)
 		if err := h.app.Save(user); err != nil {
 			t.Fatal(err)

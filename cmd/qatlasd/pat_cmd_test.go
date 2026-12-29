@@ -450,3 +450,17 @@ func TestPATScopes_PrintsCanonicalVocabulary(t *testing.T) {
 		t.Errorf("scopes output should mention the expiry cap; got %q", stdout)
 	}
 }
+
+func TestPATMint_PursuitMemberGrant(t *testing.T) {
+	app := newTestAppWithPATCollection(t)
+	defer app.Cleanup()
+	email := seedUserEmail(t, app)
+	_, _, err := runPATCmd(t, app, "mint", "--user", email, "--name", "pursuit", "--scopes", "pursuit:write", "--expires-in-days", "7")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := runPATCmd(t, app, "list", "--user", email, "--json")
+	if err != nil || !strings.Contains(out, "pursuit:read") || !strings.Contains(out, "pursuit:write") {
+		t.Fatalf("missing Pursuit grant in list: %v", err)
+	}
+}

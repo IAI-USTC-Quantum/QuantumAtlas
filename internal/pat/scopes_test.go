@@ -1,6 +1,7 @@
 package pat
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -29,7 +30,12 @@ func TestNewEnforcer(t *testing.T) {
 		{ScopePluginsRead, "papers", "write", false},
 		{ScopePapersWrite, "plugins", "read", false},
 		{ScopePursuitRead, "pursuit", "read", true},
-		{ScopePursuitRead, "pursuit", "write", false},
+		{ScopePursuitRead, "pursuit", "write", true},
+		{ScopePursuitWrite, "pursuit", "read", true},
+		{ScopePursuitWrite, "pursuit", "write", true},
+		{ScopePursuitWrite, "pursuit", "admin", false},
+		{ScopePursuitWrite, "papers", "write", false},
+		{ScopePapersWrite, "pursuit", "write", false},
 		{ScopePursuitRead, "papers", "read", false},
 		{ScopePapersRead, "pursuit", "read", false},
 		{"bogus", "papers", "write", false},
@@ -151,6 +157,22 @@ func TestScopeDescription_Coverage(t *testing.T) {
 	for _, s := range AllScopes {
 		if desc, ok := ScopeDescription[s]; !ok || desc == "" {
 			t.Errorf("scope %q missing description", s)
+		}
+	}
+}
+
+func TestExpandPursuitScopes(t *testing.T) {
+	for _, tc := range []struct{ in, want []string }{
+		{nil, nil},
+		{[]string{}, []string{}},
+		{[]string{ScopePapersRead, ScopePluginsWrite}, []string{ScopePapersRead, ScopePluginsWrite}},
+		{[]string{ScopePursuitWrite, ScopePapersRead, ScopePursuitRead}, []string{ScopePursuitRead, ScopePursuitWrite, ScopePapersRead}},
+		{[]string{ScopePapersRead, ScopePursuitRead, ScopePursuitRead}, []string{ScopePapersRead, ScopePursuitRead, ScopePursuitWrite}},
+	} {
+		original := slices.Clone(tc.in)
+		got := ExpandPursuitScopes(tc.in)
+		if !slices.Equal(original, tc.in) || !slices.Equal(got, tc.want) || !slices.Equal(ExpandPursuitScopes(got), got) || (got == nil) != (tc.want == nil) {
+			t.Errorf("expansion %v -> %v, want %v", original, got, tc.want)
 		}
 	}
 }
